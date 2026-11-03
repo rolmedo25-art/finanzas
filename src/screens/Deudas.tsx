@@ -9,6 +9,15 @@ export default function Deudas({ d, toast }: { d: Datos; toast: (s: string) => v
   const p = patrimonio(d, h)
   const [verCuotario, setVerCuotario] = useState(false)
   const [borrar, setBorrar] = useState<string | null>(null)
+  const [borrarCompra, setBorrarCompra] = useState<number | null>(null)
+  async function eliminarCompra(id: number) {
+    if (borrarCompra !== id) { setBorrarCompra(id); return }
+    await db.transaction('rw', db.comprasCuotas, db.movimientos, async () => {
+      await db.movimientos.where('compraCuotasId').equals(id).delete()
+      await db.comprasCuotas.delete(id)
+    })
+    setBorrarCompra(null); toast('Compra en cuotas eliminada')
+  }
   const tarjetas = d.cuentas.filter((c) => c.tipo === 'tarjeta' && c.activa).map((c) => ({ c, e: estadoTarjeta(d, c, h) }))
   const conMovimiento = tarjetas.filter((t) => t.e.deuda > 0 || t.e.cuotasPorFacturar > 0 || t.c.principal)
   const sinMovimiento = tarjetas.filter((t) => !conMovimiento.includes(t))
@@ -43,9 +52,12 @@ export default function Deudas({ d, toast }: { d: Datos; toast: (s: string) => v
               <div className="sep col" style={{ gap: 8 }}>
                 <span className="small b" style={{ color: '#3B4350' }}>Cuotas por facturar</span>
                 {e.compras.map((x) => (
-                  <div key={x.compra.id} className="row" style={{ fontSize: 13 }}>
-                    <span>{x.compra.comercio} <span className="muted">· {x.restantes} de {gs(x.compra.montoCuota)}</span></span>
-                    <span className="b">{gs(x.total)}</span>
+                  <div key={x.compra.id} className="col" style={{ gap: 2 }}>
+                    <div className="row" style={{ fontSize: 13 }}>
+                      <span>{x.compra.comercio} <span className="muted">· {x.restantes} de {gs(x.compra.montoCuota)}</span></span>
+                      <span className="b">{gs(x.total)}</span>
+                    </div>
+                    <button className="small" style={{ alignSelf: 'flex-start', background: 'none', border: 0, padding: '4px 0', color: borrarCompra === x.compra.id ? 'var(--warn-ink)' : 'var(--muted)' }} onClick={() => eliminarCompra(x.compra.id!)}>{borrarCompra === x.compra.id ? 'Toca otra vez para eliminar la compra y sus cuotas' : 'Eliminar compra'}</button>
                   </div>
                 ))}
               </div>

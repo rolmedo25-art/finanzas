@@ -44,53 +44,108 @@ export default function Mas({ d, toast, inicial = 'menu' }: { d: Datos; toast: (
 
 function Cuentas({ d, onBack, toast }: { d: Datos; onBack: () => void; toast: (s: string) => void }) {
   const [edit, setEdit] = useState<string | null>(null)
-  const [si, setSi] = useState(''); const [fs, setFs] = useState(''); const [vto, setVto] = useState('')
   const grupos: [string, string[]][] = [['Cuentas', ['ahorro', 'corriente', 'efectivo']], ['Tarjetas', ['tarjeta']], ['Inversiones y ahorro', ['inversion']]]
   return (
     <>
       <Top title="Cuentas" onBack={onBack} />
       <main className="page">
-        <span className="small muted" style={{ padding: '0 4px' }}>El saldo inicial es el saldo real a la fecha indicada. Desde ahí, la app calcula el saldo con tus movimientos.</span>
+        <span className="small muted" style={{ padding: '0 4px' }}>Toca una cuenta para modificarla o eliminarla. El saldo inicial es el saldo real a la fecha indicada; desde ahí la app calcula el saldo con tus movimientos.</span>
         <NuevaCuenta d={d} toast={toast} />
-        {grupos.map(([t, tipos]) => (
-          <section key={t} className="col" style={{ gap: 8 }}>
-            <h2 className="section-t">{t}</h2>
-            <div className="list">
-              {d.cuentas.filter((c) => tipos.includes(c.tipo)).map((c) => {
-                const s = c.tipo === 'tarjeta' ? -estadoTarjeta(d, c).deuda : saldo(d, c)
-                return (
-                  <div key={c.id} style={{ borderBottom: '1px solid var(--line2)' }}>
-                    <button className="item" style={{ borderBottom: 0 }} onClick={() => { setEdit(edit === c.id ? null : c.id); setSi(gs(Math.abs(c.saldoInicial))); setFs(c.fechaSaldoInicial); setVto(String(c.diaVencimiento ?? '')) }}>
-                      <span className="col" style={{ flex: 1 }}><span style={{ fontSize: 14, fontWeight: 500, opacity: c.activa ? 1 : .5 }}>{c.nombre}</span><span className="small muted">{c.cajaPrincipal ? 'Principal · ' : c.principal ? 'Tarjeta principal · ' : ''}{c.restringida ? 'Restringida · ' : c.liquida ? 'Líquida · ' : ''}{c.tipo === 'tarjeta' ? (c.diaVencimiento ? `vence el ${c.diaVencimiento}` : 'sin vencimiento') : c.banco}</span></span>
-                      <span className="amt">{gs(s)}</span>
-                    </button>
-                    {edit === c.id && (
-                      <div className="col" style={{ gap: 10, paddingBottom: 14 }}>
-                        <div className="grid2">
-                          <div className="f"><label className="l" htmlFor={`si-${c.id}`}>{c.tipo === 'tarjeta' ? 'Deuda inicial' : 'Saldo inicial'}</label><input id={`si-${c.id}`} className="field" inputMode="numeric" value={si} onChange={(e) => { const x = parseMonto(e.target.value); setSi(x ? gs(x) : '') }} /></div>
-                          <div className="f"><label className="l" htmlFor={`fs-${c.id}`}>A la fecha</label><input id={`fs-${c.id}`} className="field" type="date" value={fs} onChange={(e) => setFs(e.target.value)} /></div>
-                        </div>
-                        {c.tipo !== 'tarjeta' && c.tipo !== 'inversion' && !c.cajaPrincipal && <button className="btn soft sm" onClick={async () => { await db.transaction('rw', db.cuentas, async () => { for (const x of d.cuentas) await db.cuentas.update(x.id, { cajaPrincipal: x.id === c.id }) }); toast(`${c.nombre} es ahora tu cuenta principal`); setEdit(null) }}>Usar como cuenta principal</button>}
-                        {c.tipo === 'tarjeta' && !c.principal && <button className="btn soft sm" onClick={async () => { await db.transaction('rw', db.cuentas, async () => { for (const x of d.cuentas.filter((y) => y.tipo === 'tarjeta')) await db.cuentas.update(x.id, { principal: x.id === c.id }) }); toast(`${c.nombre} es ahora tu tarjeta principal`); setEdit(null) }}>Usar como tarjeta principal</button>}
-                        {c.tipo === 'tarjeta' && <div className="f"><label className="l" htmlFor={`vt-${c.id}`}>Día de vencimiento</label><input id={`vt-${c.id}`} className="field" inputMode="numeric" value={vto} onChange={(e) => setVto(e.target.value.replace(/\D/g, ''))} /></div>}
-                        <div className="grid2">
-                          <button className="btn sm" onClick={async () => {
-                            const x = parseMonto(si)
-                            await db.cuentas.update(c.id, { saldoInicial: c.tipo === 'tarjeta' ? -x : x, fechaSaldoInicial: fs || hoy(), diaVencimiento: vto ? Math.min(31, Number(vto)) : c.diaVencimiento })
-                            toast('Cuenta actualizada'); setEdit(null)
-                          }}>Guardar</button>
-                          <button className="btn soft sm" onClick={async () => { await db.cuentas.update(c.id, { activa: !c.activa }); setEdit(null) }}>{c.activa ? 'Desactivar' : 'Activar'}</button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          </section>
-        ))}
+        {grupos.map(([t, tipos]) => {
+          const lista = d.cuentas.filter((c) => tipos.includes(c.tipo))
+          if (!lista.length) return null
+          return (
+            <section key={t} className="col" style={{ gap: 8 }}>
+              <h2 className="section-t">{t}</h2>
+              <div className="list">
+                {lista.map((c) => {
+                  const s = c.tipo === 'tarjeta' ? -estadoTarjeta(d, c).deuda : saldo(d, c)
+                  const abierta = edit === c.id
+                  return (
+                    <div key={c.id} style={{ borderBottom: '1px solid var(--line2)' }}>
+                      <button className="item" style={{ borderBottom: 0 }} aria-expanded={abierta} onClick={() => setEdit(abierta ? null : c.id)}>
+                        <span className="col" style={{ flex: 1 }}><span style={{ fontSize: 14, fontWeight: 500, opacity: c.activa ? 1 : .5 }}>{c.nombre}{c.activa ? '' : ' (inactiva)'}</span><span className="small muted">{[c.cajaPrincipal ? 'Principal' : c.principal ? 'Tarjeta principal' : '', c.restringida ? 'Restringida' : c.liquida ? 'Líquida' : '', c.tipo === 'tarjeta' ? (c.diaVencimiento ? `vence el ${c.diaVencimiento}` : 'sin vencimiento') : c.banco].filter(Boolean).join(' · ')}</span></span>
+                        <span className="amt">{gs(s)}</span>
+                        <span style={{ display: 'flex', transform: abierta ? 'rotate(90deg)' : undefined }}><Icon.chev /></span>
+                      </button>
+                      {abierta && <EditarCuenta key={c.id} d={d} c={c} toast={toast} cerrar={() => setEdit(null)} />}
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+          )
+        })}
       </main>
     </>
+  )
+}
+
+function EditarCuenta({ d, c, toast, cerrar }: { d: Datos; c: Cuenta; toast: (s: string) => void; cerrar: () => void }) {
+  const [nombre, setNombre] = useState(c.nombre); const [banco, setBanco] = useState(c.banco)
+  const [si, setSi] = useState(gs(Math.abs(c.saldoInicial))); const [fs, setFs] = useState(c.fechaSaldoInicial)
+  const [vto, setVto] = useState(String(c.diaVencimiento ?? ''))
+  const [diaria, setDiaria] = useState(c.operativa); const [restr, setRestr] = useState(c.restringida)
+  const [confirmar, setConfirmar] = useState(false)
+  const esT = c.tipo === 'tarjeta', esI = c.tipo === 'inversion'
+  const movs = d.movs.filter((m) => m.cuentaId === c.id || m.cuentaDestinoId === c.id)
+  const recs = d.recurrentes.filter((r) => r.cuentaId === c.id || r.cuentaDestinoId === c.id)
+
+  async function guardar() {
+    const x = parseMonto(si)
+    await db.cuentas.update(c.id, {
+      nombre: nombre.trim() || c.nombre, banco: banco.trim(), saldoInicial: esT ? -x : x, fechaSaldoInicial: fs || hoy(),
+      diaVencimiento: esT ? (vto ? Math.min(31, Number(vto)) : undefined) : c.diaVencimiento,
+      operativa: !esT && !esI ? diaria : c.operativa,
+      liquida: c.tipo === 'ahorro' ? diaria : esI ? !restr : c.liquida,
+      restringida: esI ? restr : c.restringida,
+    })
+    toast('Cuenta actualizada'); cerrar()
+  }
+  async function eliminar() {
+    if (!confirmar) { setConfirmar(true); return }
+    await db.transaction('rw', [db.cuentas, db.movimientos, db.comprasCuotas, db.recurrentes, db.valoraciones], async () => {
+      await db.movimientos.bulkDelete(movs.map((m) => m.id!))
+      await db.comprasCuotas.where('tarjetaId').equals(c.id).delete()
+      await db.recurrentes.bulkDelete(recs.map((r) => r.id))
+      await db.valoraciones.where('cuentaId').equals(c.id).delete()
+      await db.cuentas.delete(c.id)
+    })
+    toast(`${c.nombre} eliminada`); cerrar()
+  }
+  const hacerPrincipal = async () => {
+    await db.transaction('rw', db.cuentas, async () => {
+      for (const x of d.cuentas) {
+        if (esT && x.tipo === 'tarjeta') await db.cuentas.update(x.id, { principal: x.id === c.id })
+        if (!esT) await db.cuentas.update(x.id, { cajaPrincipal: x.id === c.id })
+      }
+    })
+    toast(`${c.nombre} es ahora tu ${esT ? 'tarjeta' : 'cuenta'} principal`); cerrar()
+  }
+
+  return (
+    <div className="col" style={{ gap: 10, paddingBottom: 14 }}>
+      <div className="grid2">
+        <div className="f"><label className="l" htmlFor={`en-${c.id}`}>Nombre</label><input id={`en-${c.id}`} className="field" value={nombre} onChange={(e) => setNombre(e.target.value)} /></div>
+        <div className="f"><label className="l" htmlFor={`eb-${c.id}`}>Banco o entidad</label><input id={`eb-${c.id}`} className="field" value={banco} onChange={(e) => setBanco(e.target.value)} /></div>
+        <div className="f"><label className="l" htmlFor={`si-${c.id}`}>{esT ? 'Deuda inicial' : 'Saldo inicial'}</label><input id={`si-${c.id}`} className="field" inputMode="numeric" value={si} onChange={(e) => { const x = parseMonto(e.target.value); setSi(x ? gs(x) : '') }} /></div>
+        <div className="f"><label className="l" htmlFor={`fs-${c.id}`}>A la fecha</label><input id={`fs-${c.id}`} className="field" type="date" value={fs} onChange={(e) => setFs(e.target.value)} /></div>
+      </div>
+      {esT && <div className="f"><label className="l" htmlFor={`vt-${c.id}`}>Día de vencimiento</label><input id={`vt-${c.id}`} className="field" inputMode="numeric" value={vto} onChange={(e) => setVto(e.target.value.replace(/\D/g, ''))} /></div>}
+      {!esT && !esI && <div className="toggle"><label htmlFor={`ed-${c.id}`} className="b" style={{ fontSize: 14 }}>La uso en el día a día</label><input id={`ed-${c.id}`} type="checkbox" checked={diaria} onChange={(e) => setDiaria(e.target.checked)} /></div>}
+      {esI && <div className="toggle"><label htmlFor={`er-${c.id}`} className="b" style={{ fontSize: 14 }}>Es restringida</label><input id={`er-${c.id}`} type="checkbox" checked={restr} onChange={(e) => setRestr(e.target.checked)} /></div>}
+      <button className="btn sm" onClick={guardar}>Guardar cambios</button>
+      {!esI && !(esT ? c.principal : c.cajaPrincipal) && <button className="btn soft sm" onClick={hacerPrincipal}>Usar como {esT ? 'tarjeta' : 'cuenta'} principal</button>}
+      <div className="grid2">
+        <button className="btn soft sm" onClick={async () => { await db.cuentas.update(c.id, { activa: !c.activa }); toast(c.activa ? 'Cuenta desactivada' : 'Cuenta activada'); cerrar() }}>{c.activa ? 'Desactivar' : 'Activar'}</button>
+        <button className="btn soft sm" style={{ color: 'var(--warn-ink)', background: confirmar ? 'var(--warn-tint)' : undefined }} onClick={eliminar}>{confirmar ? 'Confirmar' : 'Eliminar'}</button>
+      </div>
+      {confirmar && <span className="small warnc" style={{ lineHeight: 1.4 }}>
+        {movs.length || recs.length
+          ? `Se eliminarán también ${movs.length} movimiento${movs.length === 1 ? '' : 's'}${recs.length ? ` y ${recs.length} recurrente${recs.length === 1 ? '' : 's'}` : ''} de esta cuenta. Si solo ya no la usas, mejor desactívala.`
+          : 'Toca Confirmar para eliminarla. No se puede deshacer.'}
+      </span>}
+    </div>
   )
 }
 
@@ -98,6 +153,9 @@ function Recurrentes({ d, onBack, toast }: { d: Datos; onBack: () => void; toast
   const mes = mesDe(hoy())
   const pend = new Set(recurrentesPendientes(d, mes).map((r) => r.id))
   const [montos, setMontos] = useState<Record<string, string>>({})
+  const [editR, setEditR] = useState<string | null>(null)
+  const [borrarR, setBorrarR] = useState<string | null>(null)
+  const [nom, setNom] = useState(''); const [dia, setDia] = useState('')
   return (
     <>
       <Top title="Recurrentes" onBack={onBack} />
@@ -119,7 +177,18 @@ function Recurrentes({ d, onBack, toast }: { d: Datos; onBack: () => void; toast
                   <button className="btn soft sm" onClick={async () => { await db.recurrentes.update(r.id, { monto: parseMonto(montos[r.id] ?? String(r.monto)), activo: !r.activo ? true : r.activo }); toast('Recurrente actualizado') }}>Guardar</button>
                   {r.activo && pend.has(r.id) && <button className="btn sm" onClick={async () => { await confirmarRecurrente(r, mes, parseMonto(montos[r.id] ?? String(r.monto))); toast(`${r.nombre} confirmado`) }}>Confirmar</button>}
                 </div>
-                {r.activo && <button className="small" style={{ alignSelf: 'flex-start', background: 'none', border: 0, color: 'var(--muted)', padding: 0 }} onClick={() => db.recurrentes.update(r.id, { activo: false })}>Desactivar</button>}
+                {editR === r.id && (
+                  <div className="grid2">
+                    <div className="f"><label className="l" htmlFor={`rn-${r.id}`}>Nombre</label><input id={`rn-${r.id}`} className="field" value={nom} onChange={(e) => setNom(e.target.value)} /></div>
+                    <div className="f"><label className="l" htmlFor={`rd-${r.id}`}>Día del mes</label><input id={`rd-${r.id}`} className="field" inputMode="numeric" value={dia} onChange={(e) => setDia(e.target.value.replace(/\D/g, ''))} /></div>
+                    <button className="btn sm" style={{ gridColumn: '1 / -1' }} onClick={async () => { await db.recurrentes.update(r.id, { nombre: nom.trim() || r.nombre, dia: Math.min(31, Math.max(1, Number(dia) || r.dia)) }); setEditR(null); toast('Recurrente actualizado') }}>Guardar nombre y día</button>
+                  </div>
+                )}
+                <div className="row small" style={{ justifyContent: 'flex-start', gap: 16 }}>
+                  <button style={{ background: 'none', border: 0, color: 'var(--accent)', padding: '6px 0' }} onClick={() => { setEditR(editR === r.id ? null : r.id); setNom(r.nombre); setDia(String(r.dia)) }}>Editar</button>
+                  <button style={{ background: 'none', border: 0, color: 'var(--muted)', padding: '6px 0' }} onClick={() => db.recurrentes.update(r.id, { activo: !r.activo })}>{r.activo ? 'Desactivar' : 'Activar'}</button>
+                  <button style={{ background: 'none', border: 0, color: 'var(--warn-ink)', padding: '6px 0' }} onClick={async () => { if (borrarR !== r.id) { setBorrarR(r.id); return } await db.recurrentes.delete(r.id); setBorrarR(null); toast('Recurrente eliminado') }}>{borrarR === r.id ? 'Toca otra vez para eliminar' : 'Eliminar'}</button>
+                </div>
               </div>
             )
           })}
