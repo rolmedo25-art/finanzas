@@ -5,7 +5,8 @@ App de finanzas personales para iPhone, instalable desde Safari. Los datos se gu
 ## Qué incluye el MVP
 
 - **Inicio:** flujo libre hasta el sueldo, tope del mes con proyección, límites por categoría, deuda con interés, cuotas por facturar y próximos pagos.
-- **Cargar:** gasto, ingreso o transferencia; categoría sugerida por reglas de comercio (aprende tus correcciones); "Pagar ya desde la caja de ahorro"; compras en cuotas; reintegros; etiquetas.
+- **Cargar:** gasto, ingreso o transferencia; categoría sugerida por reglas de comercio (aprende tus correcciones); "Pagar ya desde la caja de ahorro"; compras en cuotas; reintegros; etiquetas; marca de **gasto fijo** (préstamos, clubes, aportes) que queda fuera del tope mensual y se recuerda por comercio; pagos de tarjeta con nombre "Pago TC Banco Tarjeta" desde la cuenta que elijas.
+- **Cuentas:** cada cuenta y tarjeta se muestra con su banco y un punto de color (Itaú naranja, GNB verde, Sudameris rojo, Continental azul).
 - **Movimientos:** por mes, con búsqueda y filtros; tocar un movimiento para editarlo o eliminarlo.
 - **Deudas:** tarjetas (por pagar y cuotas por facturar) y préstamos con cuotario generado (sistema francés, con meses de solo interés), capital pagado, interés devengado y registro de cada cuota.
 - **Cierre mensual:** sueldo, conciliación con ajustes visibles, valor del fondo mutuo, revisión de tarjetas, aportes de ahorro, foto del mes y respaldo.

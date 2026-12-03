@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react'
+import type { Cuenta } from './db'
+import { colorBanco, nombreCuenta } from './cuentas'
 
 const P = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
 export const Icon = {
@@ -33,3 +35,6 @@ export function Top({ title, sub, right, onBack }: { title: string; sub?: string
 }
 
 export const iniciales = (s: string) => s.replace(/[^\p{L}\p{N} ]/gu, '').split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '·'
+
+export const Punto = ({ banco }: { banco?: string }) => <span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: 5, background: colorBanco(banco), flex: 'none', display: 'inline-block' }} />
+export const NombreCuenta = ({ c }: { c?: Cuenta }) => <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Punto banco={c?.banco} />{nombreCuenta(c)}</span>

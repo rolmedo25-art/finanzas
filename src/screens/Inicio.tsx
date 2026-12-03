@@ -62,6 +62,7 @@ export default function Inicio({ d, irCierre, avisoRespaldo, configurar }: { d: 
           {r.tope > 0 && exceso > 0
             ? <div className="tint-warn"><Icon.warn /><span>Al ritmo actual cierras en <strong>{gs(r.proyeccion)} Gs.</strong>, {gs(exceso)} por encima del tope.</span></div>
             : <span className="small muted">Proyección de cierre: {gs(r.proyeccion)} Gs. (incluye cuotas y recurrentes del mes)</span>}
+          {r.fijos > 0 && <div className="row small sep"><span className="muted">Gastos fijos del mes (fuera del tope)</span><span className="b">{gs(r.fijos)} Gs.</span></div>}
         </section>
 
         {limites.length > 0 && (

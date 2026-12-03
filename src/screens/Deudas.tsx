@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { db } from '../db'
 import { crearPrestamo, cuentaCaja, eliminarPrestamo, estadoPrestamo, estadoTarjeta, generarCuotario, hoy, patrimonio, registrarCuotaPrestamo, type Datos } from '../logic'
-import { Bar, Icon, Top } from '../ui'
+import { Bar, Icon, Top, NombreCuenta } from '../ui'
+import { nombrePagoTC } from '../cuentas'
 import { fechaCorta, gs, gsM, parseMonto } from '../util'
 
 export default function Deudas({ d, toast }: { d: Datos; toast: (s: string) => void }) {
@@ -23,7 +24,7 @@ export default function Deudas({ d, toast }: { d: Datos; toast: (s: string) => v
   const sinMovimiento = tarjetas.filter((t) => !conMovimiento.includes(t))
 
   async function pagar(cuentaId: string, monto: number, nombre: string) {
-    await db.movimientos.add({ fecha: h, tipo: 'transferencia', cuentaId: cuentaCaja(d)?.id ?? '', cuentaDestinoId: cuentaId, monto, comercio: `Pago ${nombre}`, categoria: 'Pago de tarjeta', origen: 'manual', creado: Date.now() })
+    await db.movimientos.add({ fecha: h, tipo: 'transferencia', cuentaId: cuentaCaja(d)?.id ?? '', cuentaDestinoId: cuentaId, monto, comercio: nombre, categoria: 'Pago de tarjeta', origen: 'manual', creado: Date.now() })
     toast(`Pago de ${gs(monto)} registrado`)
   }
 
@@ -41,13 +42,13 @@ export default function Deudas({ d, toast }: { d: Datos; toast: (s: string) => v
         {conMovimiento.map(({ c, e }) => (
           <section key={c.id} className="card">
             <div className="row">
-              <div className="col"><span className="b" style={{ fontSize: 15 }}>{c.nombre}</span><span className="small muted">{c.principal ? 'Principal · ' : ''}{c.diaVencimiento ? `vence el ${c.diaVencimiento} de cada mes` : 'vencimiento sin cargar'}</span></div>
+              <div className="col"><span className="b" style={{ fontSize: 15 }}><NombreCuenta c={c} /></span><span className="small muted">{c.principal ? 'Principal · ' : ''}{c.diaVencimiento ? `vence el ${c.diaVencimiento} de cada mes` : 'vencimiento sin cargar'}</span></div>
               {e.deuda > 0
                 ? <span className="badge" style={{ background: 'var(--warn-tint)', color: 'var(--warn-ink)' }}>Por pagar</span>
                 : <span className="badge" style={{ background: 'var(--ok-tint)', color: 'var(--ok-ink)' }}>Al día</span>}
             </div>
             <div className="row" style={{ fontSize: 13 }}><span className="muted">Pagar para no generar interés</span><span className="b">{gs(e.deuda)} Gs.</span></div>
-            {e.deuda > 0 && <button className="btn ghost sm" onClick={() => pagar(c.id, e.deuda, c.nombre)}>Registrar pago desde caja de ahorro</button>}
+            {e.deuda > 0 && <button className="btn ghost sm" onClick={() => pagar(c.id, e.deuda, nombrePagoTC(c))}>Registrar pago desde caja de ahorro</button>}
             {e.compras.length > 0 && (
               <div className="sep col" style={{ gap: 8 }}>
                 <span className="small b" style={{ color: '#3B4350' }}>Cuotas por facturar</span>

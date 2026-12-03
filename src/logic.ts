@@ -189,17 +189,19 @@ export function resumenMes(d: Datos, mes: string, h = hoy()) {
   const delMes = d.movs.filter((m) => mesDe(m.fecha) === mes)
   const porCat: Record<string, number> = {}
   const porCatSinCuotas: Record<string, number> = {}
-  let gastos = 0, reintegros = 0, ingresos = 0, cuotasMes = 0, recurrentesHechos = 0
+  let gastos = 0, reintegros = 0, ingresos = 0, cuotasMes = 0, recurrentesHechos = 0, fijos = 0
   for (const m of delMes) {
     const g = gastoNeto(m)
     const k = m.categoria ?? 'Por clasificar'
     if (g !== 0) porCat[k] = (porCat[k] ?? 0) + g
     if (g !== 0 && !m.compraCuotasId) porCatSinCuotas[k] = (porCatSinCuotas[k] ?? 0) + g
     if (m.tipo === 'gasto' && !m.fueraDePresupuesto) gastos += m.monto
-    if (m.tipo === 'reintegro') reintegros += m.monto
+    if (m.tipo === 'reintegro' && !m.fueraDePresupuesto) reintegros += m.monto
+    if (m.fueraDePresupuesto && m.tipo === 'gasto') fijos += m.monto
+    if (m.fueraDePresupuesto && m.tipo === 'reintegro') fijos -= m.monto
     if (m.tipo === 'ingreso') ingresos += m.monto
     if (m.compraCuotasId && !m.fueraDePresupuesto) cuotasMes += m.monto
-    if (m.recurrenteId && m.tipo === 'gasto') recurrentesHechos += m.monto
+    if (m.recurrenteId && m.tipo === 'gasto' && !m.fueraDePresupuesto) recurrentesHechos += m.monto
   }
   const neto = gastos - reintegros
   const pendientes = recurrentesPendientes(d, mes)
@@ -211,7 +213,7 @@ export function resumenMes(d: Datos, mes: string, h = hoy()) {
   const variable = neto - cuotasMes - recurrentesHechos
   const fijoMes = cuotasMes + recurrentesHechos + recPendGasto
   const proyeccion = Math.round((variable / Math.max(1, transcurridos)) * dias + fijoMes)
-  return { neto, gastos, reintegros, ingresos, porCat, porCatSinCuotas, cuotasMes, cuotasYaFacturadas, proyeccion, pendientes, tope: d.presupuestos.total ?? 0 }
+  return { neto, gastos, reintegros, ingresos, fijos, porCat, porCatSinCuotas, cuotasMes, cuotasYaFacturadas, proyeccion, pendientes, tope: d.presupuestos.total ?? 0 }
 }
 
 export function recurrentesPendientes(d: Datos, mes: string) {
