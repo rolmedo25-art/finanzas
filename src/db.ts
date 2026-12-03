@@ -88,6 +88,8 @@ export interface Recurrente {
   tipo: 'gasto' | 'transferencia'
   cuentaDestinoId?: string
   activo: boolean
+  reintegroPct?: number // reintegro que devuelve la tarjeta (ej. 10%)
+  pagoDesdeId?: string // si se cobra en una tarjeta: cuenta desde la que se paga esa tarjeta
 }
 
 export interface Presupuesto {

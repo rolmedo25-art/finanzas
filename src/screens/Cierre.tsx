@@ -133,7 +133,7 @@ export default function Cierre({ d, onBack, toast }: { d: Datos; onBack: () => v
             {aportes.map((a) => (
               <div key={a.id} className="row">
                 <div className="col"><span style={{ fontSize: 14, fontWeight: 500 }}>{a.nombre}</span><span className="small muted">{gs(a.monto)} Gs.</span></div>
-                <button className="btn sm" onClick={async () => { await confirmarRecurrente(a, mes); toast('Aporte registrado') }}>Confirmar</button>
+                <button className="btn sm" onClick={async () => { await confirmarRecurrente(a, mes, a.monto, d.cuentas); toast('Aporte registrado') }}>Confirmar</button>
               </div>
             ))}
             <button className="btn soft" onClick={siguiente}>Siguiente</button>

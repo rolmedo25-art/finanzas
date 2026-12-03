@@ -1,3 +1,4 @@
+import { nombrePagoTC } from './cuentas'
 import { db, type CompraCuotas, type Cuenta, type CuotaPrestamo, type Movimiento, type Prestamo, type Recurrente, type Valoracion } from './db'
 
 // ---------- fechas ----------
@@ -205,27 +206,41 @@ export function resumenMes(d: Datos, mes: string, h = hoy()) {
   }
   const neto = gastos - reintegros
   const pendientes = recurrentesPendientes(d, mes)
-  const recPendGasto = pendientes.filter((r) => r.tipo === 'gasto').reduce((s, r) => s + r.monto, 0)
-  // proyección: lo variable se extrapola; recurrentes y cuotas se suman completos
+  // gastos fijos (recurrentes): no cuentan en el tope; se informan aparte
+  const fijosPendientes = pendientes.filter((r) => r.tipo === 'gasto').reduce((s, r) => s + netoRecurrente(r), 0)
+  // proyección: lo variable se extrapola; las cuotas del mes se suman completas
   const dias = diasDelMes(mes)
   const transcurridos = mesDe(h) === mes ? parse(h).getDate() : dias
   const cuotasYaFacturadas = delMes.filter((m) => m.compraCuotasId && m.fecha <= h).reduce((s, m) => s + m.monto, 0)
   const variable = neto - cuotasMes - recurrentesHechos
-  const fijoMes = cuotasMes + recurrentesHechos + recPendGasto
+  const fijoMes = cuotasMes + recurrentesHechos
   const proyeccion = Math.round((variable / Math.max(1, transcurridos)) * dias + fijoMes)
-  return { neto, gastos, reintegros, ingresos, fijos, porCat, porCatSinCuotas, cuotasMes, cuotasYaFacturadas, proyeccion, pendientes, tope: d.presupuestos.total ?? 0 }
+  return { neto, gastos, reintegros, ingresos, fijos, fijosPendientes, porCat, porCatSinCuotas, cuotasMes, cuotasYaFacturadas, proyeccion, pendientes, tope: d.presupuestos.total ?? 0 }
 }
 
 export function recurrentesPendientes(d: Datos, mes: string) {
   return d.recurrentes.filter((r) => r.activo && r.monto > 0 && !d.movs.some((m) => m.recurrenteId === r.id && mesDe(m.fecha) === mes))
 }
 
-export async function confirmarRecurrente(r: Recurrente, mes: string, monto = r.monto) {
+export const netoRecurrente = (r: Recurrente) => r.monto - Math.round((r.monto * (r.reintegroPct ?? 0)) / 100)
+
+// Confirma un gasto fijo (o aporte) del mes: el gasto queda fuera del tope; si se cobra en una tarjeta,
+// registra el reintegro y el pago de la tarjeta desde la cuenta elegida.
+export async function confirmarRecurrente(r: Recurrente, mes: string, monto = r.monto, cuentas: Cuenta[] = []) {
   const dia = Math.min(r.dia, diasDelMes(mes))
-  const fecha = `${mes}-${pad(dia)}`
-  await db.movimientos.add({
-    fecha: fecha > hoy() ? hoy() : fecha, tipo: r.tipo, cuentaId: r.cuentaId, cuentaDestinoId: r.cuentaDestinoId, monto,
-    comercio: r.nombre, categoria: r.categoria, subcategoria: r.subcategoria, recurrenteId: r.id, origen: 'manual', creado: Date.now(),
+  const f = `${mes}-${pad(dia)}`
+  const fecha = f > hoy() ? hoy() : f
+  const base = { fecha, origen: 'manual' as const, creado: Date.now() }
+  await db.transaction('rw', db.movimientos, async () => {
+    if (r.tipo === 'transferencia') {
+      await db.movimientos.add({ ...base, tipo: 'transferencia', cuentaId: r.cuentaId, cuentaDestinoId: r.cuentaDestinoId, monto, comercio: r.nombre, categoria: r.categoria, recurrenteId: r.id })
+      return
+    }
+    await db.movimientos.add({ ...base, tipo: 'gasto', cuentaId: r.cuentaId, monto, comercio: r.nombre, categoria: r.categoria, subcategoria: r.subcategoria, recurrenteId: r.id, fueraDePresupuesto: true })
+    const reint = Math.round((monto * (r.reintegroPct ?? 0)) / 100)
+    if (reint > 0) await db.movimientos.add({ ...base, tipo: 'reintegro', cuentaId: r.cuentaId, monto: reint, comercio: `Reintegro ${r.nombre}`, categoria: r.categoria, subcategoria: r.subcategoria, descripcion: `Reintegro ${r.reintegroPct}%`, recurrenteId: r.id, fueraDePresupuesto: true })
+    const tarjeta = cuentas.find((c) => c.id === r.cuentaId && c.tipo === 'tarjeta')
+    if (tarjeta && r.pagoDesdeId) await db.movimientos.add({ ...base, tipo: 'transferencia', cuentaId: r.pagoDesdeId, cuentaDestinoId: tarjeta.id, monto: monto - reint, comercio: nombrePagoTC(tarjeta), categoria: 'Pago de tarjeta', descripcion: `Pago de ${r.nombre}` })
   })
 }
 
@@ -238,7 +253,7 @@ export function flujoLibre(d: Datos, h = hoy()) {
   const idsOp = new Set(operativas.map((c) => c.id))
   const tarjetas = d.cuentas.filter((c) => c.tipo === 'tarjeta')
   const porPagarTarjetas = tarjetas.reduce((s, c) => s + estadoTarjeta(d, c, h).deuda, 0)
-  const recPend = recurrentesPendientes(d, mes).filter((r) => idsOp.has(r.cuentaId)).reduce((s, r) => s + r.monto, 0)
+  const recPend = recurrentesPendientes(d, mes).filter((r) => idsOp.has(r.cuentaId) || (r.pagoDesdeId && idsOp.has(r.pagoDesdeId))).reduce((s, r) => s + netoRecurrente(r), 0)
   let cuotasPrestamos = 0
   for (const p of d.prestamos) {
     const e = estadoPrestamo(d, p, h)

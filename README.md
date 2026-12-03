@@ -5,12 +5,12 @@ App de finanzas personales para iPhone, instalable desde Safari. Los datos se gu
 ## Qué incluye el MVP
 
 - **Inicio:** flujo libre hasta el sueldo, tope del mes con proyección, límites por categoría, deuda con interés, cuotas por facturar y próximos pagos.
-- **Cargar:** gasto, ingreso o transferencia; categoría sugerida por reglas de comercio (aprende tus correcciones); "Pagar ya desde la caja de ahorro"; compras en cuotas; reintegros; etiquetas; marca de **gasto fijo** (préstamos, clubes, aportes) que queda fuera del tope mensual y se recuerda por comercio; pagos de tarjeta con nombre "Pago TC Banco Tarjeta" desde la cuenta que elijas.
+- **Cargar:** gasto, ingreso o transferencia; categoría sugerida por reglas de comercio (aprende tus correcciones); "Pagar ya desde la caja de ahorro"; compras en cuotas; reintegros; etiquetas; **gastos fijos** (Más › Gastos fijos: préstamos, clubes, aportes) que quedan fuera del tope mensual; al cargar un gasto se elige a qué gasto fijo corresponde; pagos de tarjeta con nombre "Pago TC Banco Tarjeta" desde la cuenta que elijas.
 - **Cuentas:** cada cuenta y tarjeta se muestra con su banco y un punto de color (Itaú naranja, GNB verde, Sudameris rojo, Continental azul).
 - **Movimientos:** por mes, con búsqueda y filtros; tocar un movimiento para editarlo o eliminarlo.
 - **Deudas:** tarjetas (por pagar y cuotas por facturar) y préstamos con cuotario generado (sistema francés, con meses de solo interés), capital pagado, interés devengado y registro de cada cuota.
 - **Cierre mensual:** sueldo, conciliación con ajustes visibles, valor del fondo mutuo, revisión de tarjetas, aportes de ahorro, foto del mes y respaldo.
-- **Más:** cuentas y saldos iniciales, recurrentes, presupuesto, ratios con su ficha, respaldo/restauración, importación del historial, exportación CSV y recordatorios para el Calendario (.ics).
+- **Más:** cuentas y saldos iniciales, gastos fijos (con reintegro y pago de tarjeta automático), presupuesto, ratios con su ficha, respaldo/restauración, importación del historial, exportación CSV y recordatorios para el Calendario (.ics).
 
 La app arranca vacía: cuentas, préstamos, cuotas, recurrentes y presupuesto se cargan desde el teléfono.
 

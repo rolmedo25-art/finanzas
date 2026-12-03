@@ -1,4 +1,4 @@
-import { flujoLibre, hoy, mesDe, patrimonio, resumenMes, estadoPrestamo, sumarMeses, type Datos } from '../logic'
+import { netoRecurrente, flujoLibre, hoy, mesDe, patrimonio, resumenMes, estadoPrestamo, sumarMeses, type Datos } from '../logic'
 import { Bar, Icon, Top } from '../ui'
 import { fechaCorta, fechaLarga, gs, nombreMes } from '../util'
 
@@ -16,7 +16,7 @@ export default function Inicio({ d, irCierre, avisoRespaldo, configurar }: { d: 
   const proximos: { nombre: string; detalle: string; fecha: string; monto: number }[] = []
   for (const rec of r.pendientes) {
     const cta = d.cuentas.find((c) => c.id === rec.cuentaId)
-    proximos.push({ nombre: rec.nombre, fecha: `${mes}-${String(rec.dia).padStart(2, '0')}`, detalle: cta?.nombre ?? '', monto: rec.monto })
+    proximos.push({ nombre: rec.nombre, fecha: `${mes}-${String(rec.dia).padStart(2, '0')}`, detalle: `${rec.tipo === 'gasto' ? 'gasto fijo · ' : ''}${cta?.nombre ?? ''}`, monto: netoRecurrente(rec) })
   }
   for (const pr of d.prestamos) {
     const e = estadoPrestamo(d, pr, h)
@@ -35,7 +35,7 @@ export default function Inicio({ d, irCierre, avisoRespaldo, configurar }: { d: 
             <ol className="small" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>
               <li>Cuentas, tarjetas e inversiones, con su saldo de hoy</li>
               <li>Préstamos (en Deudas) y compras en cuotas (con el botón +)</li>
-              <li>Pagos recurrentes y presupuesto</li>
+              <li>Gastos fijos y presupuesto</li>
             </ol>
             <button className="btn" onClick={() => configurar('cuentas')}>Cargar mis cuentas</button>
           </section>
@@ -61,8 +61,8 @@ export default function Inicio({ d, irCierre, avisoRespaldo, configurar }: { d: 
           <Bar pct={pct} warn={pct > 100} />
           {r.tope > 0 && exceso > 0
             ? <div className="tint-warn"><Icon.warn /><span>Al ritmo actual cierras en <strong>{gs(r.proyeccion)} Gs.</strong>, {gs(exceso)} por encima del tope.</span></div>
-            : <span className="small muted">Proyección de cierre: {gs(r.proyeccion)} Gs. (incluye cuotas y recurrentes del mes)</span>}
-          {r.fijos > 0 && <div className="row small sep"><span className="muted">Gastos fijos del mes (fuera del tope)</span><span className="b">{gs(r.fijos)} Gs.</span></div>}
+            : <span className="small muted">Proyección de cierre: {gs(r.proyeccion)} Gs. (incluye las cuotas del mes)</span>}
+          {(r.fijos > 0 || r.fijosPendientes > 0) && <div className="row small sep"><span className="muted">Gastos fijos (fuera del tope)</span><span><span className="b">{gs(r.fijos)}</span>{r.fijosPendientes > 0 && <span className="muted"> · faltan {gs(r.fijosPendientes)}</span>}</span></div>}
         </section>
 
         {limites.length > 0 && (

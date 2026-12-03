@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { db, type Cuenta, type Recurrente, type TipoCuenta } from '../db'
 import { NOMBRES_CAT } from '../categorias'
-import { confirmarRecurrente, estadoTarjeta, hoy, mesDe, patrimonio, ratios, recurrentesPendientes, saldo, type Datos } from '../logic'
+import { netoRecurrente, confirmarRecurrente, estadoTarjeta, hoy, mesDe, patrimonio, ratios, recurrentesPendientes, saldo, type Datos } from '../logic'
 import { Icon, NombreCuenta, Top } from '../ui'
+import { nombreCuenta } from '../cuentas'
 import { exportarCSV, exportarRecordatorios, exportarRespaldo, gs, gsM, importarHistorial, importarRespaldo, nombreMes, parseMonto } from '../util'
 
 type Vista = 'menu' | 'cuentas' | 'recurrentes' | 'presupuestos' | 'ratios' | 'respaldo'
@@ -32,7 +33,7 @@ export default function Mas({ d, toast, inicial = 'menu' }: { d: Datos; toast: (
         </section>
         <div className="list">
           {op('cuentas', 'Cuentas e inversiones', 'Saldos iniciales, tarjetas y vencimientos')}
-          {op('recurrentes', 'Pagos recurrentes', 'Clubes, suscripciones y aportes')}
+          {op('recurrentes', 'Gastos fijos', 'Préstamos, clubes y aportes: fuera del presupuesto')}
           {op('presupuestos', 'Presupuesto', 'Tope mensual y límites por categoría')}
           {op('ratios', 'Ratios', 'Liquidez, endeudamiento, ahorro y solvencia')}
           {op('respaldo', 'Respaldo y datos', 'Respaldo, importación, CSV y recordatorios')}
@@ -158,24 +159,25 @@ function Recurrentes({ d, onBack, toast }: { d: Datos; onBack: () => void; toast
   const [nom, setNom] = useState(''); const [dia, setDia] = useState('')
   return (
     <>
-      <Top title="Recurrentes" onBack={onBack} />
+      <Top title="Gastos fijos" onBack={onBack} />
       <main className="page">
-        <span className="small muted" style={{ padding: '0 4px' }}>Se cuentan como pendientes cada mes hasta que los confirmes. Corrige el monto antes de confirmar si cambió.</span>
+        <span className="small muted" style={{ padding: '0 4px' }}>Tus gastos fijos no cuentan en el presupuesto del mes. Quedan pendientes hasta que los confirmes (o los cargues con el botón + eligiéndolos como gasto fijo). Corrige el monto antes de confirmar si cambió.</span>
         <NuevoRecurrente d={d} toast={toast} />
         {d.recurrentes.length === 0 && <div className="empty">Todavía no cargaste pagos recurrentes.</div>}
         {d.recurrentes.length > 0 && <div className="list">
           {d.recurrentes.map((r) => {
-            const cta = d.cuentas.find((c) => c.id === r.cuentaId)?.nombre
+            const cta = nombreCuenta(d.cuentas.find((c) => c.id === r.cuentaId))
+            const desde = r.pagoDesdeId ? nombreCuenta(d.cuentas.find((c) => c.id === r.pagoDesdeId)) : ''
             return (
               <div key={r.id} className="col" style={{ padding: '12px 0', borderBottom: '1px solid var(--line2)', gap: 8 }}>
                 <div className="row">
-                  <div className="col"><span style={{ fontSize: 14, fontWeight: 500, opacity: r.activo ? 1 : .5 }}>{r.nombre}</span><span className="small muted">Día {r.dia} · {cta}{r.tipo === 'transferencia' ? ' · aporte' : ''}</span></div>
+                  <div className="col"><span style={{ fontSize: 14, fontWeight: 500, opacity: r.activo ? 1 : .5 }}>{r.nombre}</span><span className="small muted">Día {r.dia} · {cta}{r.tipo === 'transferencia' ? ' · aporte' : ''}{r.reintegroPct ? ` · reintegro ${r.reintegroPct}% (neto ${gs(netoRecurrente(r))})` : ''}{desde ? ` · se paga desde ${desde}` : ''}</span></div>
                   {!r.activo ? <span className="small muted">Inactivo</span> : pend.has(r.id) ? <span className="badge" style={{ background: 'var(--warn-tint)', color: 'var(--warn-ink)' }}>Pendiente</span> : <span className="badge" style={{ background: 'var(--ok-tint)', color: 'var(--ok-ink)' }}>Hecho</span>}
                 </div>
                 <div className="row" style={{ gap: 8 }}>
                   <input aria-label={`Monto de ${r.nombre}`} className="field" style={{ height: 40, flex: 1 }} inputMode="numeric" value={montos[r.id] ?? gs(r.monto)} onChange={(e) => { const x = parseMonto(e.target.value); setMontos({ ...montos, [r.id]: x ? gs(x) : '' }) }} />
                   <button className="btn soft sm" onClick={async () => { await db.recurrentes.update(r.id, { monto: parseMonto(montos[r.id] ?? String(r.monto)), activo: !r.activo ? true : r.activo }); toast('Recurrente actualizado') }}>Guardar</button>
-                  {r.activo && pend.has(r.id) && <button className="btn sm" onClick={async () => { await confirmarRecurrente(r, mes, parseMonto(montos[r.id] ?? String(r.monto))); toast(`${r.nombre} confirmado`) }}>Confirmar</button>}
+                  {r.activo && pend.has(r.id) && <button className="btn sm" onClick={async () => { await confirmarRecurrente(r, mes, parseMonto(montos[r.id] ?? String(r.monto)), d.cuentas); toast(`${r.nombre} confirmado`) }}>Confirmar</button>}
                 </div>
                 {editR === r.id && (
                   <div className="grid2">
@@ -372,21 +374,24 @@ function NuevoRecurrente({ d, toast }: { d: Datos; toast: (s: string) => void })
   const [cuentaId, setCuentaId] = useState(d.cuentas.find((c) => c.cajaPrincipal)?.id ?? d.cuentas[0]?.id ?? '')
   const [destino, setDestino] = useState(d.cuentas.find((c) => c.tipo === 'inversion')?.id ?? '')
   const [cat, setCat] = useState('Membresías y suscripciones')
-  if (!abierto) return <button className="btn ghost" onClick={() => setAbierto(true)}>+ Agregar pago recurrente</button>
+  const [reint, setReint] = useState(''); const [pagoDesde, setPagoDesde] = useState(d.cuentas.find((c) => c.cajaPrincipal)?.id ?? '')
+  const esTarjeta = d.cuentas.find((c) => c.id === cuentaId)?.tipo === 'tarjeta'
+  if (!abierto) return <button className="btn ghost" onClick={() => setAbierto(true)}>+ Agregar gasto fijo o aporte</button>
   if (!d.cuentas.length) return <div className="empty">Primero carga tus cuentas.</div>
   async function guardar() {
     const r: Recurrente = {
       id: `rec-${Date.now().toString(36)}`, nombre: nombre.trim(), monto: parseMonto(monto), dia: Math.min(31, Math.max(1, Number(dia) || 1)),
       cuentaId, tipo, cuentaDestinoId: tipo === 'transferencia' ? destino : undefined, categoria: tipo === 'transferencia' ? 'Ahorro' : cat, activo: true,
+      reintegroPct: tipo === 'gasto' && Number(reint) > 0 ? Number(reint) : undefined, pagoDesdeId: tipo === 'gasto' && esTarjeta ? pagoDesde : undefined,
     }
     await db.recurrentes.add(r)
-    toast(`${r.nombre} agregado`); setNombre(''); setMonto(''); setDia('')
+    toast(`${r.nombre} agregado`); setNombre(''); setMonto(''); setDia(''); setReint('')
   }
   return (
     <section className="card">
-      <div className="row"><h2>Nuevo recurrente</h2><button className="iconbtn plain" aria-label="Cerrar" onClick={() => setAbierto(false)}><Icon.close /></button></div>
+      <div className="row"><h2>Nuevo gasto fijo</h2><button className="iconbtn plain" aria-label="Cerrar" onClick={() => setAbierto(false)}><Icon.close /></button></div>
       <div className="seg" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
-        <button className={tipo === 'gasto' ? 'on' : ''} onClick={() => setTipo('gasto')}>Pago</button>
+        <button className={tipo === 'gasto' ? 'on' : ''} onClick={() => setTipo('gasto')}>Gasto fijo</button>
         <button className={tipo === 'transferencia' ? 'on' : ''} onClick={() => setTipo('transferencia')}>Aporte de ahorro</button>
       </div>
       <div className="f"><label className="l" htmlFor="nr-nombre">Nombre</label><input id="nr-nombre" className="field" value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder={tipo === 'gasto' ? 'Ej. Cuota del club' : 'Ej. Aporte fondo mutuo'} /></div>
@@ -395,7 +400,13 @@ function NuevoRecurrente({ d, toast }: { d: Datos; toast: (s: string) => void })
         <div className="f"><label className="l" htmlFor="nr-dia">Día del mes</label><input id="nr-dia" className="field" inputMode="numeric" value={dia} onChange={(e) => setDia(e.target.value.replace(/\D/g, ''))} /></div>
       </div>
       <div className="f"><label className="l" htmlFor="nr-cta">{tipo === 'gasto' ? 'Se paga con' : 'Sale de'}</label>
-        <select id="nr-cta" className="field" value={cuentaId} onChange={(e) => setCuentaId(e.target.value)}>{d.cuentas.filter((c) => c.activa && c.tipo !== 'inversion').map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select></div>
+        <select id="nr-cta" className="field" value={cuentaId} onChange={(e) => setCuentaId(e.target.value)}>{d.cuentas.filter((c) => c.activa && c.tipo !== 'inversion').map((c) => <option key={c.id} value={c.id}>{nombreCuenta(c)}</option>)}</select></div>
+      {tipo === 'gasto' && esTarjeta && (
+        <div className="grid2">
+          <div className="f"><label className="l" htmlFor="nr-pd">La tarjeta se paga desde</label><select id="nr-pd" className="field" value={pagoDesde} onChange={(e) => setPagoDesde(e.target.value)}>{d.cuentas.filter((c) => c.activa && ['ahorro', 'corriente', 'efectivo'].includes(c.tipo)).map((c) => <option key={c.id} value={c.id}>{nombreCuenta(c)}</option>)}</select></div>
+          <div className="f"><label className="l" htmlFor="nr-re">Reintegro %</label><input id="nr-re" className="field" inputMode="numeric" placeholder="0" value={reint} onChange={(e) => setReint(e.target.value.replace(/\D/g, ''))} /></div>
+        </div>
+      )}
       {tipo === 'gasto'
         ? <div className="f"><label className="l" htmlFor="nr-cat">Categoría</label><select id="nr-cat" className="field" value={cat} onChange={(e) => setCat(e.target.value)}>{NOMBRES_CAT.map((c) => <option key={c}>{c}</option>)}</select></div>
         : <div className="f"><label className="l" htmlFor="nr-dest">Va a</label><select id="nr-dest" className="field" value={destino} onChange={(e) => setDestino(e.target.value)}>{d.cuentas.filter((c) => c.activa && c.tipo === 'inversion').map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select></div>}
