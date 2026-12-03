@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { db, type Cuenta, type Recurrente, type TipoCuenta } from '../db'
 import { NOMBRES_CAT } from '../categorias'
 import { confirmarRecurrente, estadoTarjeta, hoy, mesDe, patrimonio, ratios, recurrentesPendientes, saldo, type Datos } from '../logic'
-import { Icon, Top } from '../ui'
+import { Icon, NombreCuenta, Top } from '../ui'
 import { exportarCSV, exportarRecordatorios, exportarRespaldo, gs, gsM, importarHistorial, importarRespaldo, nombreMes, parseMonto } from '../util'
 
 type Vista = 'menu' | 'cuentas' | 'recurrentes' | 'presupuestos' | 'ratios' | 'respaldo'
@@ -64,7 +64,7 @@ function Cuentas({ d, onBack, toast }: { d: Datos; onBack: () => void; toast: (s
                   return (
                     <div key={c.id} style={{ borderBottom: '1px solid var(--line2)' }}>
                       <button className="item" style={{ borderBottom: 0 }} aria-expanded={abierta} onClick={() => setEdit(abierta ? null : c.id)}>
-                        <span className="col" style={{ flex: 1 }}><span style={{ fontSize: 14, fontWeight: 500, opacity: c.activa ? 1 : .5 }}>{c.nombre}{c.activa ? '' : ' (inactiva)'}</span><span className="small muted">{[c.cajaPrincipal ? 'Principal' : c.principal ? 'Tarjeta principal' : '', c.restringida ? 'Restringida' : c.liquida ? 'Líquida' : '', c.tipo === 'tarjeta' ? (c.diaVencimiento ? `vence el ${c.diaVencimiento}` : 'sin vencimiento') : c.banco].filter(Boolean).join(' · ')}</span></span>
+                        <span className="col" style={{ flex: 1 }}><span style={{ fontSize: 14, fontWeight: 500, opacity: c.activa ? 1 : .5 }}><NombreCuenta c={c} />{c.activa ? '' : ' (inactiva)'}</span><span className="small muted">{[c.cajaPrincipal ? 'Principal' : c.principal ? 'Tarjeta principal' : '', c.restringida ? 'Restringida' : c.liquida ? 'Líquida' : '', c.tipo === 'tarjeta' ? (c.diaVencimiento ? `vence el ${c.diaVencimiento}` : 'sin vencimiento') : c.banco].filter(Boolean).join(' · ')}</span></span>
                         <span className="amt">{gs(s)}</span>
                         <span style={{ display: 'flex', transform: abierta ? 'rotate(90deg)' : undefined }}><Icon.chev /></span>
                       </button>
@@ -212,7 +212,7 @@ function Presupuestos({ d, onBack, toast }: { d: Datos; onBack: () => void; toas
       <main className="page">
         <section className="card" style={{ gap: 4 }}>
           {campo('total', 'Tope total mensual')}
-          <span className="small muted" style={{ padding: '8px 0' }}>Límites opcionales por categoría. Vacío = sin límite.</span>
+          <span className="small muted" style={{ padding: '8px 0' }}>Los gastos marcados como fijos (préstamos, clubes, aportes) no cuentan en el tope. Límites opcionales por categoría: vacío = sin límite.</span>
           {NOMBRES_CAT.filter((c) => c !== 'Por clasificar').map((c) => campo(c, c))}
         </section>
         <button className="btn full" onClick={async () => {

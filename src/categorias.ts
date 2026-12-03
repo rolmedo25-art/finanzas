@@ -13,7 +13,7 @@ export const CATEGORIAS: Cat[] = [
   { nombre: 'Regalos y familia', color: '#3B4350', subs: [s('Regalos'), s('Casamientos y cumpleaños'), s('Mascotas', true)] },
   { nombre: 'Viajes y escapadas', color: '#3B4350', subs: [s('Pasajes'), s('Hoteles y Airbnb'), s('Gastos en destino')] },
   { nombre: 'Hobbies, deporte y desarrollo', color: '#3B4350', subs: [s('Pádel'), s('Rally'), s('Juegos'), s('Cursos y libros')] },
-  { nombre: 'Costos financieros e impuestos', color: '#3B4350', subs: [s('Contador', true, true), s('Cuotas anuales y mantenimiento', true, true), s('Seguros de deuda', true, true), s('Intereses', true), s('IVA de intereses', true)] },
+  { nombre: 'Costos financieros e impuestos', color: '#3B4350', subs: [s('Contador', true, true), s('Cuotas anuales y mantenimiento', true, true), s('Seguros de deuda', true, true), s('Intereses', true), s('IVA de intereses', true), s('Cuota de préstamo', true, true), s('Aportes y contribuciones', true, true)] },
   { nombre: 'Por clasificar', color: '#5B6472', subs: [] },
 ]
 

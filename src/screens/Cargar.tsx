@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { db, getConfig, setConfig, type Movimiento } from '../db'
 import { CATEGORIAS, CATEGORIAS_INGRESO, NOMBRES_CAT, sugerirCategoria } from '../categorias'
 import { agregarCompraCuotas, cuentaCaja, hoy, mesDe, resumenMes, sumarMeses, type Datos } from '../logic'
-import { Icon } from '../ui'
+import { Icon, NombreCuenta } from '../ui'
+import { nombrePagoTC } from '../cuentas'
 import { gs, parseMonto } from '../util'
 
 type Tipo = 'gasto' | 'ingreso' | 'transferencia'
@@ -29,8 +30,13 @@ export default function Cargar({ d, mov, onClose, toast }: { d: Datos; mov?: Mov
   const [etiquetas, setEtiquetas] = useState((mov?.etiquetas ?? []).filter((e) => e !== 'cuotas').map((e) => `#${e}`).join(' '))
   const [aprendidas, setAprendidas] = useState<Record<string, { categoria: string; subcategoria?: string }>>({})
   const [todas, setTodas] = useState(false)
+  const [fijoElegido, setFijo] = useState<boolean | null>(mov ? !!mov.fueraDePresupuesto : null)
+  const [fijos, setFijos] = useState<string[]>([])
+  const [pagoDesde, setPagoDesde] = useState('')
 
-  useEffect(() => { getConfig('aprendidas', {}).then(setAprendidas) }, [])
+  useEffect(() => { getConfig('aprendidas', {}).then(setAprendidas); getConfig<string[]>('fijos', []).then(setFijos) }, [])
+  // Si el comercio ya se cargó antes como gasto fijo, se marca solo (salvo que lo cambies a mano)
+  const fijo = fijoElegido ?? fijos.includes(comercio.trim().toLowerCase())
 
   const sugerida = useMemo(() => (comercio.length > 2 ? sugerirCategoria(comercio, aprendidas) : null), [comercio, aprendidas])
   useEffect(() => {
@@ -44,10 +50,15 @@ export default function Cargar({ d, mov, onClose, toast }: { d: Datos; mov?: Mov
   const subs = CATEGORIAS.find((c) => c.nombre === cat)?.subs ?? []
   const lim = d.presupuestos[cat]
   const r = resumenMes(d, mesDe(fecha))
-  const restante = lim ? lim - (r.porCatSinCuotas[cat] ?? 0) - (editando ? 0 : valor) : null
+  const restante = lim && !fijo ? lim - (r.porCatSinCuotas[cat] ?? 0) - (editando ? 0 : valor) : null
 
   const cuentasPago = d.cuentas.filter((c) => c.activa && (tipo === 'gasto' ? c.tipo !== 'inversion' : true))
   const visibles = todas ? cuentasPago : cuentasPago.filter((c) => c.principal || c.operativa || c.id === cuentaId)
+
+  const cuentasOrigenPago = d.cuentas.filter((c) => c.activa && (c.tipo === 'ahorro' || c.tipo === 'corriente' || c.tipo === 'efectivo'))
+  const origenPago = pagoDesde || caja
+  const tipoFinal = editando && (mov!.tipo === 'reintegro' || mov!.tipo === 'ajuste') ? mov!.tipo : tipo
+  const esGastoLike = tipo === 'gasto' && tipoFinal !== 'ajuste'
 
   const puedeGuardar = valor > 0 && comercio.trim() && (tipo !== 'gasto' || cat) && (tipo !== 'transferencia' || destino !== cuentaId)
 
@@ -58,9 +69,15 @@ export default function Cargar({ d, mov, onClose, toast }: { d: Datos; mov?: Mov
       const a = { ...aprendidas, [comercio.trim().toLowerCase()]: { categoria: cat, subcategoria: sub || undefined } }
       await setConfig('aprendidas', a)
     }
+    if (esGastoLike) {
+      const k = base.comercio.toLowerCase()
+      const lista = fijo ? [...new Set([...fijos, k])] : fijos.filter((x) => x !== k)
+      if (lista.length !== fijos.length) await setConfig('fijos', lista)
+    }
+    const fuera = esGastoLike ? (fijo || undefined) : mov?.fueraDePresupuesto
     if (editando) {
       await db.movimientos.update(mov!.id!, {
-        ...base, tipo, monto: valor, cuentaId, cuentaDestinoId: tipo === 'transferencia' ? destino : undefined,
+        ...base, tipo: tipoFinal, monto: valor, fueraDePresupuesto: fuera, cuentaId, cuentaDestinoId: tipo === 'transferencia' ? destino : undefined,
         categoria: tipo === 'transferencia' ? undefined : cat, subcategoria: sub || undefined, creado: mov!.creado,
       })
       toast('Movimiento actualizado'); onClose(); return
@@ -73,15 +90,17 @@ export default function Cargar({ d, mov, onClose, toast }: { d: Datos; mov?: Mov
     await db.transaction('rw', db.movimientos, async () => {
       const id = await db.movimientos.add({
         ...base, tipo, monto: valor, cuentaId, cuentaDestinoId: tipo === 'transferencia' ? destino : undefined,
-        categoria: tipo === 'transferencia' ? 'Transferencia interna' : cat, subcategoria: sub || undefined,
+        categoria: tipo === 'transferencia' ? (d.cuentas.find((c) => c.id === destino)?.tipo === 'tarjeta' ? 'Pago de tarjeta' : 'Transferencia interna') : cat, subcategoria: sub || undefined,
+        comercio: tipo === 'transferencia' && d.cuentas.find((c) => c.id === destino)?.tipo === 'tarjeta' && /^pago\b/i.test(base.comercio) ? nombrePagoTC(d.cuentas.find((c) => c.id === destino)) : base.comercio,
+        fueraDePresupuesto: tipo === 'gasto' ? fuera : undefined,
       })
       if (tipo === 'gasto' && reint) {
         const pct = Number(reintPct) || 0
-        if (pct > 0) await db.movimientos.add({ ...base, tipo: 'reintegro', monto: Math.round((valor * pct) / 100), cuentaId, categoria: cat, subcategoria: sub || undefined, descripcion: `Reintegro ${pct}%`, comercio: `Reintegro ${base.comercio}` })
+        if (pct > 0) await db.movimientos.add({ ...base, tipo: 'reintegro', monto: Math.round((valor * pct) / 100), cuentaId, categoria: cat, subcategoria: sub || undefined, descripcion: `Reintegro ${pct}%`, comercio: `Reintegro ${base.comercio}`, fueraDePresupuesto: fuera })
       }
-      if (tipo === 'gasto' && esTarjeta && pagarYa && caja) {
+      if (tipo === 'gasto' && esTarjeta && pagarYa && origenPago) {
         const neto = reint ? valor - Math.round((valor * (Number(reintPct) || 0)) / 100) : valor
-        await db.movimientos.add({ ...base, tipo: 'transferencia', monto: neto, cuentaId: caja, cuentaDestinoId: cuentaId, comercio: `Pago ${cuenta?.nombre}`, categoria: 'Pago de tarjeta', descripcion: `Pago al momento de ${base.comercio}` })
+        await db.movimientos.add({ ...base, tipo: 'transferencia', monto: neto, cuentaId: origenPago, cuentaDestinoId: cuentaId, comercio: nombrePagoTC(cuenta), categoria: 'Pago de tarjeta', descripcion: `Pago al momento de ${base.comercio}` })
       }
       return id
     })
@@ -94,7 +113,7 @@ export default function Cargar({ d, mov, onClose, toast }: { d: Datos; mov?: Mov
     toast('Movimiento eliminado'); onClose()
   }
 
-  const titulo = editando ? 'Editar movimiento' : tipo === 'gasto' ? 'Nuevo gasto' : tipo === 'ingreso' ? 'Nuevo ingreso' : 'Nueva transferencia'
+  const titulo = editando ? (tipoFinal === 'ajuste' ? 'Editar ajuste' : tipoFinal === 'reintegro' ? 'Editar reintegro' : 'Editar movimiento') : tipo === 'gasto' ? 'Nuevo gasto' : tipo === 'ingreso' ? 'Nuevo ingreso' : 'Nueva transferencia'
 
   return (
     <div className="sheet-bg" onClick={onClose}>
@@ -151,7 +170,7 @@ export default function Cargar({ d, mov, onClose, toast }: { d: Datos; mov?: Mov
           <span className="l">{tipo === 'gasto' ? 'Medio de pago' : tipo === 'ingreso' ? 'Cuenta donde entra' : 'Desde'}</span>
           <div className="chips">
             {visibles.filter((c) => tipo === 'gasto' || c.tipo !== 'tarjeta').map((c) => (
-              <button key={c.id} className={`chip${cuentaId === c.id ? ' on' : ''}`} onClick={() => setCuentaId(c.id)}>{c.nombre.replace(' Platinum', '').replace(' Plus', '').replace(' Clásica', '')}</button>
+              <button key={c.id} className={`chip${cuentaId === c.id ? ' on' : ''}`} onClick={() => setCuentaId(c.id)}><NombreCuenta c={c} /></button>
             ))}
             {!todas && <button className="chip" onClick={() => setTodas(true)}>Más</button>}
           </div>
@@ -163,7 +182,7 @@ export default function Cargar({ d, mov, onClose, toast }: { d: Datos; mov?: Mov
               <span className="l">Hacia</span>
               <div className="chips">
                 {d.cuentas.filter((c) => c.activa && c.id !== cuentaId).map((c) => (
-                  <button key={c.id} className={`chip${destino === c.id ? ' on' : ''}`} onClick={() => setDestino(c.id)}>{c.nombre}</button>
+                  <button key={c.id} className={`chip${destino === c.id ? ' on' : ''}`} onClick={() => setDestino(c.id)}><NombreCuenta c={c} /></button>
                 ))}
               </div>
             </div>
@@ -171,14 +190,29 @@ export default function Cargar({ d, mov, onClose, toast }: { d: Datos; mov?: Mov
               <label htmlFor="fecha2" className="l">Fecha</label>
               <input id="fecha2" type="date" className="field" value={fecha} onChange={(e) => setFecha(e.target.value)} />
             </div>
-            <span className="small muted">Las transferencias entre tus cuentas (aportes, pagos de tarjeta) no cuentan como gasto ni ingreso.</span>
+            <span className="small muted">Las transferencias entre tus cuentas (aportes, pagos de tarjeta, retiros a efectivo) no cuentan como gasto ni ingreso. Si escribes "Pago" hacia una tarjeta, se nombra solo como "Pago TC Banco Tarjeta".</span>
           </>
         )}
 
         {tipo === 'gasto' && esTarjeta && !editando && !cuotas && (
           <div className="toggle">
-            <div className="col"><label htmlFor="pagarya" className="b" style={{ fontSize: 14 }}>Pagar ya desde la caja de ahorro</label><span className="small muted">Crea el pago a la tarjeta en el mismo paso</span></div>
+            <div className="col"><label htmlFor="pagarya" className="b" style={{ fontSize: 14 }}>Pagar ya la tarjeta</label><span className="small muted">Crea el pago a la tarjeta en el mismo paso</span></div>
             <input id="pagarya" type="checkbox" checked={pagarYa} onChange={(e) => setPagarYa(e.target.checked)} />
+          </div>
+        )}
+        {tipo === 'gasto' && esTarjeta && !editando && !cuotas && pagarYa && cuentasOrigenPago.length > 1 && (
+          <div className="f">
+            <span className="l">Pagar desde</span>
+            <div className="chips">
+              {cuentasOrigenPago.map((c) => <button key={c.id} className={`chip${origenPago === c.id ? ' on' : ''}`} onClick={() => setPagoDesde(c.id)}><NombreCuenta c={c} /></button>)}
+            </div>
+          </div>
+        )}
+
+        {esGastoLike && !cuotas && (
+          <div className="toggle">
+            <div className="col"><label htmlFor="fijo" className="b" style={{ fontSize: 14 }}>Gasto fijo</label><span className="small muted">No cuenta en el presupuesto del mes (préstamos, clubes, aportes)</span></div>
+            <input id="fijo" type="checkbox" checked={fijo} onChange={(e) => setFijo(e.target.checked)} />
           </div>
         )}
 
