@@ -30,13 +30,15 @@ export default function Cargar({ d, mov, onClose, toast }: { d: Datos; mov?: Mov
   const [etiquetas, setEtiquetas] = useState((mov?.etiquetas ?? []).filter((e) => e !== 'cuotas').map((e) => `#${e}`).join(' '))
   const [aprendidas, setAprendidas] = useState<Record<string, { categoria: string; subcategoria?: string }>>({})
   const [todas, setTodas] = useState(false)
-  const [fijoElegido, setFijo] = useState<boolean | null>(mov ? !!mov.fueraDePresupuesto : null)
-  const [fijos, setFijos] = useState<string[]>([])
+  // Gasto fijo = uno de tus gastos fijos (Más › Gastos fijos). null = se elige solo por el nombre del comercio
+  const [recElegido, setRec] = useState<string | null>(mov ? (mov.recurrenteId ?? (mov.fueraDePresupuesto ? 'otro' : '')) : null)
   const [pagoDesde, setPagoDesde] = useState('')
 
-  useEffect(() => { getConfig('aprendidas', {}).then(setAprendidas); getConfig<string[]>('fijos', []).then(setFijos) }, [])
-  // Si el comercio ya se cargó antes como gasto fijo, se marca solo (salvo que lo cambies a mano)
-  const fijo = fijoElegido ?? fijos.includes(comercio.trim().toLowerCase())
+  useEffect(() => { getConfig('aprendidas', {}).then(setAprendidas) }, [])
+  const recsGasto = d.recurrentes.filter((r) => r.activo && r.tipo === 'gasto')
+  const recId = recElegido ?? recsGasto.find((r) => r.nombre.trim().toLowerCase() === comercio.trim().toLowerCase())?.id ?? ''
+  const recSel = d.recurrentes.find((r) => r.id === recId)
+  const fijo = !!recSel || recId === 'otro'
 
   const sugerida = useMemo(() => (comercio.length > 2 ? sugerirCategoria(comercio, aprendidas) : null), [comercio, aprendidas])
   useEffect(() => {
@@ -69,15 +71,10 @@ export default function Cargar({ d, mov, onClose, toast }: { d: Datos; mov?: Mov
       const a = { ...aprendidas, [comercio.trim().toLowerCase()]: { categoria: cat, subcategoria: sub || undefined } }
       await setConfig('aprendidas', a)
     }
-    if (esGastoLike) {
-      const k = base.comercio.toLowerCase()
-      const lista = fijo ? [...new Set([...fijos, k])] : fijos.filter((x) => x !== k)
-      if (lista.length !== fijos.length) await setConfig('fijos', lista)
-    }
     const fuera = esGastoLike ? (fijo || undefined) : mov?.fueraDePresupuesto
     if (editando) {
       await db.movimientos.update(mov!.id!, {
-        ...base, tipo: tipoFinal, monto: valor, fueraDePresupuesto: fuera, cuentaId, cuentaDestinoId: tipo === 'transferencia' ? destino : undefined,
+        ...base, tipo: tipoFinal, monto: valor, fueraDePresupuesto: fuera, recurrenteId: esGastoLike ? (recSel?.id) : mov!.recurrenteId, cuentaId, cuentaDestinoId: tipo === 'transferencia' ? destino : undefined,
         categoria: tipo === 'transferencia' ? undefined : cat, subcategoria: sub || undefined, creado: mov!.creado,
       })
       toast('Movimiento actualizado'); onClose(); return
@@ -92,11 +89,11 @@ export default function Cargar({ d, mov, onClose, toast }: { d: Datos; mov?: Mov
         ...base, tipo, monto: valor, cuentaId, cuentaDestinoId: tipo === 'transferencia' ? destino : undefined,
         categoria: tipo === 'transferencia' ? (d.cuentas.find((c) => c.id === destino)?.tipo === 'tarjeta' ? 'Pago de tarjeta' : 'Transferencia interna') : cat, subcategoria: sub || undefined,
         comercio: tipo === 'transferencia' && d.cuentas.find((c) => c.id === destino)?.tipo === 'tarjeta' && /^pago\b/i.test(base.comercio) ? nombrePagoTC(d.cuentas.find((c) => c.id === destino)) : base.comercio,
-        fueraDePresupuesto: tipo === 'gasto' ? fuera : undefined,
+        fueraDePresupuesto: tipo === 'gasto' ? fuera : undefined, recurrenteId: tipo === 'gasto' ? recSel?.id : undefined,
       })
       if (tipo === 'gasto' && reint) {
         const pct = Number(reintPct) || 0
-        if (pct > 0) await db.movimientos.add({ ...base, tipo: 'reintegro', monto: Math.round((valor * pct) / 100), cuentaId, categoria: cat, subcategoria: sub || undefined, descripcion: `Reintegro ${pct}%`, comercio: `Reintegro ${base.comercio}`, fueraDePresupuesto: fuera })
+        if (pct > 0) await db.movimientos.add({ ...base, tipo: 'reintegro', monto: Math.round((valor * pct) / 100), cuentaId, categoria: cat, subcategoria: sub || undefined, descripcion: `Reintegro ${pct}%`, comercio: `Reintegro ${base.comercio}`, fueraDePresupuesto: fuera, recurrenteId: recSel?.id })
       }
       if (tipo === 'gasto' && esTarjeta && pagarYa && origenPago) {
         const neto = reint ? valor - Math.round((valor * (Number(reintPct) || 0)) / 100) : valor
@@ -209,10 +206,19 @@ export default function Cargar({ d, mov, onClose, toast }: { d: Datos; mov?: Mov
           </div>
         )}
 
-        {esGastoLike && !cuotas && (
-          <div className="toggle">
-            <div className="col"><label htmlFor="fijo" className="b" style={{ fontSize: 14 }}>Gasto fijo</label><span className="small muted">No cuenta en el presupuesto del mes (préstamos, clubes, aportes)</span></div>
-            <input id="fijo" type="checkbox" checked={fijo} onChange={(e) => setFijo(e.target.checked)} />
+        {esGastoLike && !cuotas && (recsGasto.length > 0 || recId === 'otro') && (
+          <div className="f">
+            <label htmlFor="fijo" className="l">¿Es uno de tus gastos fijos?</label>
+            <select id="fijo" className="field" style={{ fontSize: 14 }} value={recId} onChange={(e) => {
+              const r = d.recurrentes.find((x) => x.id === e.target.value)
+              setRec(e.target.value)
+              if (r) { if (!comercio.trim()) setComercio(r.nombre); if (!valor) setMonto(gs(r.monto)); setCat(r.categoria); setSub(r.subcategoria ?? ''); setCatManual(true) }
+            }}>
+              <option value="">No, cuenta en el presupuesto</option>
+              {recsGasto.map((r) => <option key={r.id} value={r.id}>{r.nombre}</option>)}
+              {recId === 'otro' && <option value="otro">Fuera del presupuesto (sin gasto fijo asociado)</option>}
+            </select>
+            {fijo && <span className="small muted">Queda fuera del presupuesto y marca este gasto fijo como pagado este mes.</span>}
           </div>
         )}
 
