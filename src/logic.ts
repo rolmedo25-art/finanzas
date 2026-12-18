@@ -67,14 +67,30 @@ const cuentaMovs = (d: Datos, c: Cuenta, hasta: string) =>
   d.movs.filter((m) => m.origen !== 'importado' && m.fecha >= c.fechaSaldoInicial && m.fecha <= hasta && (m.cuentaId === c.id || m.cuentaDestinoId === c.id))
 
 export function saldo(d: Datos, c: Cuenta, hasta = hoy()) {
-  if (c.tipo === 'inversion') {
-    const vals = d.valoraciones.filter((v) => v.cuentaId === c.id && v.fecha <= hasta).sort((a, b) => a.fecha.localeCompare(b.fecha))
-    const ult = vals.at(-1)
-    if (ult) {
-      return ult.valor + cuentaMovs(d, c, hasta).filter((m) => m.fecha > ult.fecha).reduce((s, m) => s + efecto(m, c.id), 0)
-    }
-  }
+  const ult = c.tipo === 'inversion' ? ultimaValoracion(d, c, hasta) : undefined
+  if (ult) return ult.valor + cuentaMovs(d, c, hasta).filter((m) => m.fecha > ult.fecha).reduce((s, m) => s + efecto(m, c.id), 0)
   return c.saldoInicial + cuentaMovs(d, c, hasta).reduce((s, m) => s + efecto(m, c.id), 0)
+}
+
+// ---------- inversiones (fondos mutuos) ----------
+// Última valoración vigente: solo cuenta si es igual o posterior a la fecha del saldo inicial
+// (si cambias el saldo inicial a una fecha más nueva, ese pasa a mandar).
+export function ultimaValoracion(d: Datos, c: Cuenta, hasta = hoy()) {
+  const vals = d.valoraciones.filter((v) => v.cuentaId === c.id && v.fecha <= hasta && v.fecha >= c.fechaSaldoInicial)
+    .sort((a, b) => a.fecha.localeCompare(b.fecha) || (a.id ?? 0) - (b.id ?? 0))
+  return vals.at(-1)
+}
+
+// Fecha desde la que la app calcula el valor del fondo (última actualización o saldo inicial)
+export const fechaValorFondo = (d: Datos, c: Cuenta, hasta = hoy()) => ultimaValoracion(d, c, hasta)?.fecha ?? c.fechaSaldoInicial
+
+// Guarda el valor del fondo a una fecha. Si ya había uno ese día, lo reemplaza.
+// El valor debe incluir todo lo invertido hasta ese día (lo que muestra la app de la casa de bolsa).
+export async function actualizarValorFondo(cuentaId: string, valor: number, fecha = hoy()) {
+  await db.transaction('rw', db.valoraciones, async () => {
+    await db.valoraciones.where('cuentaId').equals(cuentaId).filter((v) => v.fecha === fecha).delete()
+    await db.valoraciones.add({ cuentaId, fecha, valor })
+  })
 }
 
 // ---------- tarjetas ----------
