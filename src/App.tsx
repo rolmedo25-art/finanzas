@@ -45,7 +45,7 @@ export default function App() {
   return (
     <div className="app">
       {import.meta.env.MODE === 'preview' && <div className="tint-warn" style={{ borderRadius: 0, justifyContent: 'center', fontSize: 12 }}>Versión de prueba: los datos se borran al recargar la página.</div>}
-      {tab === 'inicio' && <Inicio d={d} irCierre={() => setTab('cierre')} avisoRespaldo={aviso} configurar={(v) => { setMasVista(v); setTab('mas') }} />}
+      {tab === 'inicio' && <Inicio d={d} irCierre={() => setTab('cierre')} avisoRespaldo={aviso} configurar={(v) => { setMasVista(v); setTab('mas') }} toast={toast} />}
       {tab === 'movimientos' && <Movimientos d={d} editar={(m) => setSheet({ mov: m })} />}
       {tab === 'deudas' && <Deudas d={d} toast={toast} />}
       {tab === 'mas' && <Mas key={`${masVista}-${masN}`} d={d} toast={toast} inicial={masVista} />}

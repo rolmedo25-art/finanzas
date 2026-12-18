@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { db } from '../db'
-import { confirmarRecurrente, cuentaCaja, estadoTarjeta, hoy, mesDe, patrimonio, ratios, recurrentesPendientes, resumenMes, saldo, type Datos } from '../logic'
+import { actualizarValorFondo, confirmarRecurrente, cuentaCaja, estadoTarjeta, hoy, mesDe, patrimonio, ratios, recurrentesPendientes, resumenMes, saldo, type Datos } from '../logic'
 import { Icon, Top } from '../ui'
 import { exportarRespaldo, gs, gsM, nombreMes, parseMonto } from '../util'
 
@@ -46,7 +46,7 @@ export default function Cierre({ d, onBack, toast }: { d: Datos; onBack: () => v
   async function guardarFondo() {
     for (const f of fondos) {
       const v = parseMonto(valores[f.id] ?? '')
-      if (v > 0) await db.valoraciones.add({ cuentaId: f.id, fecha: h, valor: v })
+      if (v > 0) await actualizarValorFondo(f.id, v, h)
     }
     siguiente()
   }
