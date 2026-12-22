@@ -2,8 +2,11 @@ import { netoRecurrente, flujoLibre, hoy, mesDe, patrimonio, resumenMes, estadoP
 import { Bar, Icon, Top } from '../ui'
 import { fechaCorta, fechaLarga, gs, nombreMes } from '../util'
 import { TarjetaFondos } from './Fondos'
+import { cortes, seriePatrimonio } from '../analisis'
+import { Lineas } from '../charts'
+import { C } from '../colores'
 
-export default function Inicio({ d, irCierre, avisoRespaldo, configurar, toast }: { d: Datos; irCierre: () => void; avisoRespaldo: string | null; configurar: (v: 'cuentas' | 'presupuestos' | 'recurrentes') => void; toast: (s: string) => void }) {
+export default function Inicio({ d, irCierre, avisoRespaldo, configurar, toast, verGraficos }: { d: Datos; irCierre: () => void; avisoRespaldo: string | null; configurar: (v: 'cuentas' | 'presupuestos' | 'recurrentes' | 'deudas') => void; toast: (s: string) => void; verGraficos: () => void }) {
   const h = hoy()
   const mes = mesDe(h)
   const f = flujoLibre(d, h)
@@ -35,7 +38,7 @@ export default function Inicio({ d, irCierre, avisoRespaldo, configurar, toast }
             <span className="small muted" style={{ lineHeight: 1.45 }}>La app está vacía. Tus datos se guardan solo en este teléfono. Cárgalos en este orden:</span>
             <ol className="small" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>
               <li>Cuentas, tarjetas e inversiones, con su saldo de hoy</li>
-              <li>Préstamos (en Deudas) y compras en cuotas (con el botón +)</li>
+              <li>Préstamos (en Más › Deudas) y compras en cuotas (con el botón +)</li>
               <li>Gastos fijos y presupuesto</li>
             </ol>
             <button className="btn" onClick={() => configurar('cuentas')}>Cargar mis cuentas</button>
@@ -84,17 +87,19 @@ export default function Inicio({ d, irCierre, avisoRespaldo, configurar, toast }
         )}
 
         <section className="grid2">
-          <div className={`card ${p.deudaConInteres === 0 ? 'tint-ok' : ''}`} style={{ gap: 6 }}>
+          <button className={`card ${p.deudaConInteres === 0 ? 'tint-ok' : ''}`} style={{ gap: 6, textAlign: 'left', font: 'inherit' }} onClick={() => configurar('deudas')}>
             <span className="small b">Deuda con interés</span>
             <span className="mid">{gs(p.deudaConInteres)} Gs.</span>
             <span className="small">{p.deudaConInteres === 0 ? 'Todas las tarjetas al día' : 'Págala primero: cuesta ~18% TAN'}</span>
-          </div>
+          </button>
           <div className="card" style={{ gap: 6 }}>
             <span className="small muted b">Cuotas por facturar</span>
             <span className="mid">{gs(p.cuotasPorFacturar)}</span>
             <span className="small muted">Sin interés</span>
           </div>
         </section>
+
+        {d.cuentas.length > 0 && <MiniPatrimonio d={d} ver={verGraficos} />}
 
         <TarjetaFondos d={d} toast={toast} />
 
@@ -110,5 +115,22 @@ export default function Inicio({ d, irCierre, avisoRespaldo, configurar, toast }
         </section>
       </main>
     </>
+  )
+}
+
+function MiniPatrimonio({ d, ver }: { d: Datos; ver: () => void }) {
+  const fechas = cortes(d)
+  const serie = seriePatrimonio(d, fechas)
+  const ult = serie.at(-1)!, ant = serie.at(-2) ?? ult
+  const dif = ult.neto - ant.neto
+  return (
+    <section className="card" style={{ gap: 8 }}>
+      <div className="row base">
+        <div className="col"><span className="small muted b">Patrimonio neto</span><span className="mid">{gs(ult.neto)}</span>
+          <span className={`small ${dif >= 0 ? 'okc' : 'warnc'}`}>{dif >= 0 ? '▲' : '▼'} {gs(Math.abs(dif))} en la última semana</span></div>
+        <button className="btn soft sm" onClick={ver}>Ver gráficos</button>
+      </div>
+      <Lineas titulo="Patrimonio neto por semana" alto={120} etiquetas={fechas.map(fechaCorta)} series={[{ nombre: 'Patrimonio neto', color: C.azul, valores: serie.map((x) => x.neto), area: true, grueso: true }]} />
+    </section>
   )
 }

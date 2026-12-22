@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -5,8 +6,12 @@ import { viteSingleFile } from 'vite-plugin-singlefile'
 
 // `npm run build`        → app instalable (PWA) para publicar en GitHub Pages
 // `npm run build:preview` → un solo archivo HTML para vista previa
+const version = new Date().toISOString().slice(0, 16).replace('T', ' ')
+
 export default defineConfig(({ mode }) => ({
   base: './',
+  define: { __APP_VERSION__: JSON.stringify(version) },
+  resolve: mode === 'preview' ? { alias: { 'virtual:pwa-register': fileURLToPath(new URL('./src/pwa-stub.ts', import.meta.url)) } } : undefined,
   plugins: [
     react(),
     mode === 'preview'
@@ -29,7 +34,7 @@ export default defineConfig(({ mode }) => ({
               { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
             ],
           },
-          workbox: { globPatterns: ['**/*.{js,css,html,png,svg}'] },
+          workbox: { globPatterns: ['**/*.{js,css,html,png,svg}'], cleanupOutdatedCaches: true, clientsClaim: true, skipWaiting: true },
         }),
   ],
   build: { outDir: mode === 'preview' ? 'dist-preview' : 'dist' },

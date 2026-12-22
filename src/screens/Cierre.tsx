@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { db } from '../db'
 import { actualizarValorFondo, confirmarRecurrente, cuentaCaja, estadoTarjeta, hoy, mesDe, patrimonio, ratios, recurrentesPendientes, resumenMes, saldo, type Datos } from '../logic'
 import { Icon, Top } from '../ui'
+import { ResumenMes } from './AnalisisExtra'
 import { exportarRespaldo, gs, gsM, nombreMes, parseMonto } from '../util'
 
 const PASOS = ['Confirmar sueldo acreditado', 'Conciliar saldos de cuentas', 'Actualizar valor de inversiones', 'Revisar tarjetas y cuotas', 'Confirmar aportes de ahorro', 'Guardar foto del mes y respaldar']
@@ -147,10 +148,13 @@ export default function Cierre({ d, onBack, toast }: { d: Datos; onBack: () => v
               <div className="col"><span className="small muted">Gasto neto del mes</span><span className="b" style={{ fontSize: 17 }}>{gs(r.neto)}</span></div>
               <div className="col"><span className="small muted">Tasa de ahorro</span><span className="b" style={{ fontSize: 17 }}>{rt.tasaAhorro === null ? '—' : `${Math.round(rt.tasaAhorro * 100)}%`}</span></div>
             </div>
-            <span className="small muted">Al guardar se descarga un respaldo. Guárdalo en Archivos › iCloud Drive.</span>
-            <button className="btn full" onClick={guardarCierre}>Guardar cierre y respaldar</button>
           </>)}
         </section>
+        {paso === 5 && <ResumenMes d={d} mes={mes} />}
+        {paso === 5 && <section className="card" style={{ gap: 14 }}>
+          <span className="small muted">Al guardar se descarga un respaldo. Guárdalo en Archivos › iCloud Drive.</span>
+          <button className="btn full" onClick={guardarCierre}>Guardar cierre y respaldar</button>
+        </section>}
       </main>
     </>
   )

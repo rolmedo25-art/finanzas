@@ -5,7 +5,7 @@ import { Bar, Icon, Top, NombreCuenta } from '../ui'
 import { nombrePagoTC } from '../cuentas'
 import { fechaCorta, gs, gsM, parseMonto } from '../util'
 
-export default function Deudas({ d, toast }: { d: Datos; toast: (s: string) => void }) {
+export default function Deudas({ d, toast, onBack }: { d: Datos; toast: (s: string) => void; onBack?: () => void }) {
   const h = hoy()
   const p = patrimonio(d, h)
   const [verCuotario, setVerCuotario] = useState(false)
@@ -30,7 +30,7 @@ export default function Deudas({ d, toast }: { d: Datos; toast: (s: string) => v
 
   return (
     <>
-      <Top title="Deudas" />
+      <Top title="Deudas" onBack={onBack} />
       <main className="page">
         <section className="grid3">
           <div className={`card ${p.deudaConInteres === 0 ? 'tint-ok' : ''}`} style={{ padding: 12, gap: 4 }}><span className="small b">Con interés</span><span className="b" style={{ fontSize: 17 }}>{gs(p.deudaConInteres)}</span></div>

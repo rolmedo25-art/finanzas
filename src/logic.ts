@@ -63,26 +63,31 @@ export function efecto(m: Movimiento, cuentaId: string) {
   return m.monto // ingreso, reintegro
 }
 
-const cuentaMovs = (d: Datos, c: Cuenta, hasta: string) =>
-  d.movs.filter((m) => m.origen !== 'importado' && m.fecha >= c.fechaSaldoInicial && m.fecha <= hasta && (m.cuentaId === c.id || m.cuentaDestinoId === c.id))
+// Anclas de saldo: el saldo inicial (al empezar su día) y, en inversiones, cada valor cargado (al cerrar su día).
+interface Ancla { fecha: string; valor: number; inicio: boolean; orden: number }
+function anclas(d: Datos, c: Cuenta): Ancla[] {
+  const a: Ancla[] = [{ fecha: c.fechaSaldoInicial, valor: c.saldoInicial, inicio: true, orden: 0 }]
+  if (c.tipo === 'inversion') for (const v of d.valoraciones) if (v.cuentaId === c.id) a.push({ fecha: v.fecha, valor: v.valor, inicio: false, orden: v.id ?? 0 })
+  return a.sort((x, y) => x.fecha.localeCompare(y.fecha) || Number(x.inicio ? 0 : 1) - Number(y.inicio ? 0 : 1) || x.orden - y.orden)
+}
 
+// Saldo a una fecha: parte del dato más reciente (saldo inicial o valor cargado) y suma los movimientos posteriores.
+// Para fechas anteriores a todo dato cargado, se reconstruye hacia atrás desde el primero (sirve para los gráficos).
 export function saldo(d: Datos, c: Cuenta, hasta = hoy()) {
-  const ult = c.tipo === 'inversion' ? ultimaValoracion(d, c, hasta) : undefined
-  if (ult) return ult.valor + cuentaMovs(d, c, hasta).filter((m) => m.fecha > ult.fecha).reduce((s, m) => s + efecto(m, c.id), 0)
-  return c.saldoInicial + cuentaMovs(d, c, hasta).reduce((s, m) => s + efecto(m, c.id), 0)
+  const movs = d.movs.filter((m) => m.origen !== 'importado' && (m.cuentaId === c.id || m.cuentaDestinoId === c.id))
+  const lista = anclas(d, c)
+  const previas = lista.filter((a) => a.fecha <= hasta)
+  const a = previas.at(-1)
+  if (a) return a.valor + movs.filter((m) => (a.inicio ? m.fecha >= a.fecha : m.fecha > a.fecha) && m.fecha <= hasta).reduce((s, m) => s + efecto(m, c.id), 0)
+  const b = lista[0]
+  const r = b.valor - movs.filter((m) => m.fecha > hasta && (b.inicio ? m.fecha < b.fecha : m.fecha <= b.fecha)).reduce((s, m) => s + efecto(m, c.id), 0)
+  // un fondo abierto después de esa fecha solo deja el rendimiento como resto: se muestra en cero
+  return c.tipo === 'inversion' && Math.abs(r) < Math.abs(b.valor) * 0.01 ? 0 : r
 }
 
 // ---------- inversiones (fondos mutuos) ----------
-// Última valoración vigente: solo cuenta si es igual o posterior a la fecha del saldo inicial
-// (si cambias el saldo inicial a una fecha más nueva, ese pasa a mandar).
-export function ultimaValoracion(d: Datos, c: Cuenta, hasta = hoy()) {
-  const vals = d.valoraciones.filter((v) => v.cuentaId === c.id && v.fecha <= hasta && v.fecha >= c.fechaSaldoInicial)
-    .sort((a, b) => a.fecha.localeCompare(b.fecha) || (a.id ?? 0) - (b.id ?? 0))
-  return vals.at(-1)
-}
-
-// Fecha desde la que la app calcula el valor del fondo (última actualización o saldo inicial)
-export const fechaValorFondo = (d: Datos, c: Cuenta, hasta = hoy()) => ultimaValoracion(d, c, hasta)?.fecha ?? c.fechaSaldoInicial
+// Fecha del último dato cargado del fondo (valor del día o saldo inicial)
+export const fechaValorFondo = (d: Datos, c: Cuenta, hasta = hoy()) => anclas(d, c).filter((a) => a.fecha <= hasta).at(-1)?.fecha ?? c.fechaSaldoInicial
 
 // Guarda el valor del fondo a una fecha. Si ya había uno ese día, lo reemplaza.
 // El valor debe incluir todo lo invertido hasta ese día (lo que muestra la app de la casa de bolsa).
