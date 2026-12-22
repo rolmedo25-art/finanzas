@@ -85,3 +85,102 @@ export function composicion(d: Datos, h = hoy()) {
     pasivos: pas.sort((a, b) => b.valor - a.valor),
   }
 }
+
+// ---------- 1. Fondo de emergencia ----------
+// Gasto mensual de referencia: promedio de los últimos meses completos (gastos dentro del tope + fijos)
+export function gastoMensualRef(d: Datos, h = hoy(), n = 3) {
+  const ms = meses(d, h).filter((m) => m < mesDe(h)).slice(-n)
+  const vals = serieMensual(d, ms, h).map((m) => m.gastoTotal).filter((v) => v > 0)
+  if (vals.length) return Math.round(vals.reduce((a, b) => a + b, 0) / vals.length)
+  const r = resumenMes(d, mesDe(h), h)
+  return r.proyeccion + r.fijos + r.fijosPendientes
+}
+
+export function fondoEmergencia(d: Datos, metaMeses: number, h = hoy()) {
+  const p = patrimonio(d, h)
+  const gasto = gastoMensualRef(d, h)
+  const meta = gasto * metaMeses
+  return { liquidez: p.liquidez, gasto, meses: gasto ? p.liquidez / gasto : 0, meta, falta: Math.max(0, meta - p.liquidez) }
+}
+
+// ---------- 2. Proyección del préstamo y pago adelantado ----------
+export function proyeccionPrestamo(d: Datos, prestamoId: string) {
+  const pend = d.cuotas.filter((c) => c.prestamoId === prestamoId && !c.pagada).sort((a, b) => a.numero - b.numero)
+  let saldoK = pend.reduce((s, c) => s + c.capital, 0)
+  const puntos = [{ fecha: pend[0]?.vencimiento ?? hoy(), capital: saldoK }]
+  for (const c of pend) { saldoK -= c.capital; puntos.push({ fecha: c.vencimiento, capital: Math.max(0, saldoK) }) }
+  return { pendientes: pend, puntos, interesFuturo: pend.reduce((s, c) => s + c.interes + c.iva, 0) }
+}
+
+// Simula un pago extra a capital hoy. Dos opciones: mantener la cuota y terminar antes, o mantener el plazo y bajar la cuota.
+export function simularAdelanto(d: Datos, prestamoId: string, extra: number) {
+  const pr = d.prestamos.find((x) => x.id === prestamoId)
+  const { pendientes, interesFuturo } = proyeccionPrestamo(d, prestamoId)
+  if (!pr || !pendientes.length) return null
+  const i = pr.tasaAnual / 100 / 12, iva = pr.ivaSobreInteres / 100
+  const capital = pendientes.reduce((s, c) => s + c.capital, 0)
+  const nuevo = Math.max(0, capital - extra)
+  const primera = pendientes.find((c) => c.capital > 0) ?? pendientes[0]
+  const cuotaBase = primera.capital + primera.interes // cuota sin IVA (sistema francés)
+  // A) misma cuota, menos meses
+  let s = nuevo, mesesA = 0, intA = 0
+  while (s > 0.5 && mesesA < 600) { const int = s * i; intA += int * (1 + iva); s -= Math.max(1, cuotaBase - int); mesesA++ }
+  // B) mismo plazo, cuota menor
+  const n = pendientes.length
+  const cuotaB = i === 0 ? nuevo / n : (nuevo * i) / (1 - Math.pow(1 + i, -n))
+  let sb = nuevo, intB = 0
+  for (let k = 0; k < n; k++) { const int = sb * i; intB += int * (1 + iva); sb -= cuotaB - int }
+  const finA = pendientes[Math.max(0, mesesA - 1)]?.vencimiento ?? pendientes[0].vencimiento
+  return {
+    capital, interesFuturo, nuevo,
+    plazo: { meses: mesesA, mesesMenos: n - mesesA, ahorro: Math.round(interesFuturo - intA), fin: finA },
+    cuota: { cuotaActual: Math.round(cuotaBase + primera.interes * iva), cuotaNueva: Math.round(cuotaB + nuevo * i * iva), ahorro: Math.round(interesFuturo - intB) },
+    finActual: pendientes.at(-1)!.vencimiento,
+  }
+}
+
+// ---------- 4. Resumen del mes: lo que más cambió ----------
+export function cambiosDelMes(d: Datos, mes: string, h = hoy()) {
+  const ant = mesDe(sumarMeses(`${mes}-01`, -1))
+  const [a, b] = serieMensual(d, [ant, mes], h)
+  const finMes = (m: string) => { const x = `${m}-${String(diasDelMes(m)).padStart(2, '0')}`; return x > h ? h : x }
+  const pA = patrimonio(d, finMes(ant)), pB = patrimonio(d, finMes(mes))
+  const items: { texto: string; peso: number; bueno: boolean }[] = []
+  const pct = (x: number, y: number) => (y ? Math.round(((x - y) / Math.abs(y)) * 100) : null)
+  const dPat = pB.neto - pA.neto
+  items.push({ texto: `Patrimonio neto ${dPat >= 0 ? 'subió' : 'bajó'} ${gsTxt(Math.abs(dPat))} Gs.`, peso: Math.abs(dPat), bueno: dPat >= 0 })
+  const dG = b.gastoTotal - a.gastoTotal
+  if (a.gastoTotal) items.push({ texto: `Gastaste ${gsTxt(Math.abs(dG))} Gs. ${dG >= 0 ? 'más' : 'menos'} que en ${nombre(ant)} (${pct(b.gastoTotal, a.gastoTotal)! >= 0 ? '+' : ''}${pct(b.gastoTotal, a.gastoTotal)}%)`, peso: Math.abs(dG), bueno: dG <= 0 })
+  const dAh = b.ahorro - a.ahorro
+  if (b.ahorro || a.ahorro) items.push({ texto: `Invertiste ${gsTxt(b.ahorro)} Gs. (${dAh >= 0 ? '+' : '−'}${gsTxt(Math.abs(dAh))} vs ${nombre(ant)})`, peso: Math.abs(dAh), bueno: dAh >= 0 })
+  const cats = new Set([...Object.keys(a.porCat), ...Object.keys(b.porCat)])
+  for (const c of cats) {
+    const x = b.porCat[c] ?? 0, y = a.porCat[c] ?? 0, dif = x - y
+    if (Math.abs(dif) < 50000) continue
+    items.push({ texto: `${c}: ${gsTxt(x)} Gs. (${dif >= 0 ? '+' : '−'}${gsTxt(Math.abs(dif))} vs ${nombre(ant)})`, peso: Math.abs(dif), bueno: dif <= 0 })
+  }
+  const tasa = b.ingresos ? Math.round((b.ahorro / b.ingresos) * 100) : null
+  return { mes, ant, top: items.sort((x, y) => y.peso - x.peso).slice(0, 3), tasa, ingresos: b.ingresos, gasto: b.gastoTotal, hayAnterior: a.gastoTotal > 0 || a.ingresos > 0 }
+}
+const MESES_N = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
+const nombre = (m: string) => MESES_N[Number(m.slice(5, 7)) - 1]
+const gsTxt = (n: number) => Math.round(n).toLocaleString('es-PY').replace(/,/g, '.')
+
+// ---------- 5. Mapa de calor: gasto por día ----------
+// Semanas de lunes a domingo; gasto dentro del tope (sin fijos), reintegros descontados
+export function mapaCalor(d: Datos, semanas = 10, h = hoy()) {
+  const porDia = new Map<string, number>()
+  for (const m of d.movs) { const g = gastoNeto(m); if (g) porDia.set(m.fecha, (porDia.get(m.fecha) ?? 0) + g) }
+  const fin = parse(h)
+  const lunes = new Date(fin); lunes.setDate(fin.getDate() - ((fin.getDay() + 6) % 7) - 7 * (semanas - 1))
+  const cols: { fecha: string; valor: number; futuro: boolean }[][] = []
+  const x = new Date(lunes)
+  for (let w = 0; w < semanas; w++) {
+    const col = []
+    for (let k = 0; k < 7; k++) { const f = iso(x); col.push({ fecha: f, valor: Math.max(0, porDia.get(f) ?? 0), futuro: f > h }); x.setDate(x.getDate() + 1) }
+    cols.push(col)
+  }
+  // promedio por día de la semana (solo días ya transcurridos)
+  const prom = [0, 1, 2, 3, 4, 5, 6].map((k) => { const v = cols.map((c) => c[k]).filter((c) => !c.futuro); return v.length ? v.reduce((s, c) => s + c.valor, 0) / v.length : 0 })
+  return { cols, prom, max: Math.max(1, ...cols.flat().map((c) => c.valor)) }
+}

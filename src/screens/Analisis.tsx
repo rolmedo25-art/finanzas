@@ -4,6 +4,7 @@ import { BarraPartes, Barras, BarrasH, Leyenda, Lineas } from '../charts'
 import { C, ORDEN, corto } from '../colores'
 import { hoy, mesDe, parse, sumarMeses, type Datos } from '../logic'
 import { Top } from '../ui'
+import { FondoEmergencia, MapaCalor, ProyeccionPrestamos, ResumenMes } from './AnalisisExtra'
 import { fechaCorta, gs, nombreMes } from '../util'
 
 const mesCorto = (m: string) => `${nombreMes(m).slice(0, 3)}${m.slice(2, 4) !== hoy().slice(2, 4) ? ` ${m.slice(2, 4)}` : ''}`
@@ -46,6 +47,8 @@ export default function Analisis({ d }: { d: Datos }) {
     <>
       <Top title="Gráficos" sub="Tu dinero en el tiempo" />
       <main className="page">
+        <ResumenMes d={d} />
+
         {/* Patrimonio */}
         <section className="card">
           <div className="col"><span className="small muted b">Patrimonio neto</span>
@@ -60,6 +63,8 @@ export default function Analisis({ d }: { d: Datos }) {
           ]} />
           <span className="small muted">Toca el gráfico para ver cada semana. Los pasivos incluyen el préstamo y lo que debes en tarjetas.</span>
         </section>
+
+        <FondoEmergencia d={d} />
 
         {/* Composición */}
         <section className="card">
@@ -93,6 +98,8 @@ export default function Analisis({ d }: { d: Datos }) {
           ]} />
           {hayAnt && <span className="small muted">Llevas {gs(rEste.at(-1) ?? 0)} Gs.; en {nombreMes(mesAnt)} al día {dia} llevabas {gs(rAnt.at(-1) ?? 0)}.</span>}
         </section>
+
+        <MapaCalor d={d} />
 
         {/* Ingresos, gastos y ahorro */}
         <section className="card">
@@ -140,6 +147,7 @@ export default function Analisis({ d }: { d: Datos }) {
           </div>
           <span className="small muted">El rendimiento del mes es el cambio de valor sin contar lo que aportaste. Actualiza los fondos desde Inicio para que sea exacto.</span>
         </section>}
+        <ProyeccionPrestamos d={d} />
       </main>
     </>
   )
