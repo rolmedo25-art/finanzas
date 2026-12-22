@@ -6,12 +6,15 @@ import { Icon, NombreCuenta, Top } from '../ui'
 import { nombreCuenta } from '../cuentas'
 import { exportarCSV, exportarRecordatorios, exportarRespaldo, gs, gsM, importarHistorial, importarRespaldo, nombreMes, parseMonto } from '../util'
 import { ActualizarFondo } from './Fondos'
+import Deudas from './Deudas'
+import { VERSION, buscarActualizacion } from '../actualizar'
 
-type Vista = 'menu' | 'cuentas' | 'recurrentes' | 'presupuestos' | 'ratios' | 'respaldo'
+type Vista = 'menu' | 'cuentas' | 'recurrentes' | 'presupuestos' | 'ratios' | 'respaldo' | 'deudas'
 
 export default function Mas({ d, toast, inicial = 'menu' }: { d: Datos; toast: (s: string) => void; inicial?: Vista }) {
   const [v, setV] = useState<Vista>(inicial)
   const volver = () => setV('menu')
+  if (v === 'deudas') return <Deudas d={d} toast={toast} onBack={volver} />
   if (v === 'cuentas') return <Cuentas d={d} onBack={volver} toast={toast} />
   if (v === 'recurrentes') return <Recurrentes d={d} onBack={volver} toast={toast} />
   if (v === 'presupuestos') return <Presupuestos d={d} onBack={volver} toast={toast} />
@@ -33,6 +36,7 @@ export default function Mas({ d, toast, inicial = 'menu' }: { d: Datos; toast: (
           <span className="sub">Activos {gsM(p.activos)} · Pasivos {gsM(p.pasivos)}</span>
         </section>
         <div className="list">
+          {op('deudas', 'Deudas', 'Tarjetas, cuotas y préstamos')}
           {op('cuentas', 'Cuentas e inversiones', 'Saldos iniciales, tarjetas y vencimientos')}
           {op('recurrentes', 'Gastos fijos', 'Préstamos, clubes y aportes: fuera del presupuesto')}
           {op('presupuestos', 'Presupuesto', 'Tope mensual y límites por categoría')}
@@ -296,6 +300,11 @@ function Respaldo({ onBack, toast }: { onBack: () => void; toast: (s: string) =>
             const f = e.target.files?.[0]; if (!f) return
             try { await importarRespaldo(await leer(f)); toast('Datos restaurados') } catch (er) { toast((er as Error).message) }
           }} />
+        </section>
+        <section className="card">
+          <h2>Versión de la app</h2>
+          <span className="small muted">Versión del {VERSION} (UTC). La app se actualiza sola al abrirla; si acabas de publicar un cambio, búscalo acá.</span>
+          <button className="btn soft" onClick={async () => { toast('Buscando actualización…'); const hay = await buscarActualizacion(); toast(hay ? 'Actualizando…' : 'Ya tienes la última versión') }}>Buscar actualización</button>
         </section>
         <section className="card">
           <h2>Historial y exportación</h2>

@@ -15,6 +15,7 @@ export const Icon = {
   check: () => <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" {...P} strokeWidth={3}><path d="M5 12l5 5 9-10" /></svg>,
   swap: () => <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" {...P} strokeWidth={2}><path d="M7 7h11l-3-3M17 17H6l3 3" /></svg>,
   back: () => <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" {...P} strokeWidth={2}><path d="M15 5l-7 7 7 7" /></svg>,
+  chart: () => <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" {...P}><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>,
   chev: () => <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" {...P} strokeWidth={2} style={{ color: 'var(--muted)' }}><path d="M9 5l7 7-7 7" /></svg>,
 }
 
