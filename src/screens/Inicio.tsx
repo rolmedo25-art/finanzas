@@ -1,8 +1,9 @@
 import { netoRecurrente, flujoLibre, hoy, mesDe, patrimonio, resumenMes, estadoPrestamo, sumarMeses, type Datos } from '../logic'
 import { Bar, Icon, Top } from '../ui'
 import { fechaCorta, fechaLarga, gs, nombreMes } from '../util'
+import { TarjetaFondos } from './Fondos'
 
-export default function Inicio({ d, irCierre, avisoRespaldo, configurar }: { d: Datos; irCierre: () => void; avisoRespaldo: string | null; configurar: (v: 'cuentas' | 'presupuestos' | 'recurrentes') => void }) {
+export default function Inicio({ d, irCierre, avisoRespaldo, configurar, toast }: { d: Datos; irCierre: () => void; avisoRespaldo: string | null; configurar: (v: 'cuentas' | 'presupuestos' | 'recurrentes') => void; toast: (s: string) => void }) {
   const h = hoy()
   const mes = mesDe(h)
   const f = flujoLibre(d, h)
@@ -94,6 +95,8 @@ export default function Inicio({ d, irCierre, avisoRespaldo, configurar }: { d: 
             <span className="small muted">Sin interés</span>
           </div>
         </section>
+
+        <TarjetaFondos d={d} toast={toast} />
 
         <section className="card" style={{ gap: 4 }}>
           <h2 style={{ marginBottom: 8 }}>Próximos pagos</h2>

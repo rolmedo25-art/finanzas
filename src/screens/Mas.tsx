@@ -5,6 +5,7 @@ import { netoRecurrente, confirmarRecurrente, estadoTarjeta, hoy, mesDe, patrimo
 import { Icon, NombreCuenta, Top } from '../ui'
 import { nombreCuenta } from '../cuentas'
 import { exportarCSV, exportarRecordatorios, exportarRespaldo, gs, gsM, importarHistorial, importarRespaldo, nombreMes, parseMonto } from '../util'
+import { ActualizarFondo } from './Fondos'
 
 type Vista = 'menu' | 'cuentas' | 'recurrentes' | 'presupuestos' | 'ratios' | 'respaldo'
 
@@ -126,6 +127,10 @@ function EditarCuenta({ d, c, toast, cerrar }: { d: Datos; c: Cuenta; toast: (s:
 
   return (
     <div className="col" style={{ gap: 10, paddingBottom: 14 }}>
+      {esI && !c.restringida && <div className="col" style={{ gap: 8, paddingBottom: 12, borderBottom: '1px solid var(--line2)' }}>
+        <span className="b" style={{ fontSize: 14 }}>Actualizar valor del fondo</span>
+        <ActualizarFondo d={d} c={c} toast={toast} listo={cerrar} />
+      </div>}
       <div className="grid2">
         <div className="f"><label className="l" htmlFor={`en-${c.id}`}>Nombre</label><input id={`en-${c.id}`} className="field" value={nombre} onChange={(e) => setNombre(e.target.value)} /></div>
         <div className="f"><label className="l" htmlFor={`eb-${c.id}`}>Banco o entidad</label><input id={`eb-${c.id}`} className="field" value={banco} onChange={(e) => setBanco(e.target.value)} /></div>
